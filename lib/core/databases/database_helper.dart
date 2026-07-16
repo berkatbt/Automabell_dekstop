@@ -1,0 +1,199 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:path/path.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'; // <-- GANTI IMPORT!
+import 'package:path_provider/path_provider.dart';
+import '../../models/schedule_model.dart';
+import '../../models/settings_model.dart';
+
+class DatabaseHelper {
+  static final DatabaseHelper _instance = DatabaseHelper._internal();
+  factory DatabaseHelper() => _instance;
+  DatabaseHelper._internal();
+
+  static Database? _database;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDatabase();
+    return _database!;
+  }
+
+  Future<Database> _initDatabase() async {
+    // Gunakan getApplicationSupportDirectory untuk desktop
+    Directory appDir = await getApplicationSupportDirectory();
+    String dbPath = join(appDir.path, 'automabell.db');
+    
+    print('📁 Database path: $dbPath'); // Debug
+    
+    return await openDatabase(
+      dbPath,
+      version: 1,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
+  }
+
+  Future<void> _onCreate(Database db, int version) async {
+    print('🔄 Creating database...');
+    
+    // Tabel schedules
+    await db.execute('''
+      CREATE TABLE schedules(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        time TEXT NOT NULL,
+        label TEXT NOT NULL,
+        audioFile TEXT NOT NULL,
+        isActive INTEGER DEFAULT 1,
+        isTriggered INTEGER DEFAULT 0,
+        mode TEXT DEFAULT 'normal'
+      )
+    ''');
+
+    // Tabel settings
+    await db.execute('''
+      CREATE TABLE settings(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        isSystemOn INTEGER DEFAULT 1,
+        currentMode TEXT DEFAULT 'normal',
+        volume REAL DEFAULT 0.8,
+        darkMode INTEGER DEFAULT 1,
+        defaultSound TEXT DEFAULT 'default_bell.mp3'
+      )
+    ''');
+
+    // Tabel logs
+    await db.execute('''
+      CREATE TABLE logs(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT NOT NULL,
+        event TEXT NOT NULL,
+        details TEXT,
+        type TEXT DEFAULT 'info'
+      )
+    ''');
+
+    // Insert default settings
+    await db.insert('settings', {
+      'isSystemOn': 1,
+      'currentMode': 'normal',
+      'volume': 0.8,
+      'darkMode': 1,
+      'defaultSound': 'default_bell.mp3',
+    });
+
+    // Insert default schedules
+    await _insertDefaultSchedules(db);
+    
+    print('✅ Database created successfully!');
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    print('🔄 Upgrading database from $oldVersion to $newVersion');
+    // Handle migrasi database jika ada update
+  }
+
+  Future<void> _insertDefaultSchedules(Database db) async {
+    // Data jadwal default (dari website)
+    List<Map<String, dynamic>> defaultSchedules = [
+      // Senin
+      {'day': 'Senin', 'time': '07:00', 'label': 'Jam ke 1', 'audioFile': 'bel_1.mp3'},
+      {'day': 'Senin', 'time': '07:45', 'label': 'Jam ke 2', 'audioFile': 'bel_2.mp3'},
+      {'day': 'Senin', 'time': '08:30', 'label': 'Jam ke 3', 'audioFile': 'bel_3.mp3'},
+      {'day': 'Senin', 'time': '09:15', 'label': 'Jam ke 4', 'audioFile': 'bel_4.mp3'},
+      {'day': 'Senin', 'time': '10:00', 'label': 'ISTIRAHAT', 'audioFile': 'istirahat.mp3'},
+      
+      // Rabu (dari website)
+      {'day': 'Rabu', 'time': '00:25', 'label': 'Jam ke 1', 'audioFile': 'Pelajaran ke 1.mp3'},
+      {'day': 'Rabu', 'time': '00:25', 'label': '5 Menit Akhir Istirahat Pertama', 'audioFile': '5 Menit Akhir Istirahat Pertama.mp3'},
+      {'day': 'Rabu', 'time': '10:15', 'label': 'ISTIRAHAT', 'audioFile': 'Istirahat.mp3'},
+      
+      // Jumat
+      {'day': 'Jumat', 'time': '07:00', 'label': 'Jam ke 1', 'audioFile': 'bel_1.mp3'},
+      {'day': 'Jumat', 'time': '07:45', 'label': 'Jam ke 2', 'audioFile': 'bel_2.mp3'},
+      {'day': 'Jumat', 'time': '08:30', 'label': 'Jam ke 3', 'audioFile': 'bel_3.mp3'},
+    ];
+
+    for (var schedule in defaultSchedules) {
+      await db.insert('schedules', schedule);
+    }
+    print('📋 Default schedules inserted: ${defaultSchedules.length} items');
+  }
+
+  // ============ CRUD SCHEDULES ============
+  
+  Future<List<ScheduleModel>> getSchedulesByDay(String day) async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query(
+      'schedules',
+      where: 'day = ?',
+      whereArgs: [day],
+      orderBy: 'time ASC',
+    );
+    return List.generate(maps.length, (i) => ScheduleModel.fromMap(maps[i]));
+  }
+
+  Future<List<ScheduleModel>> getAllSchedules() async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query('schedules');
+    return List.generate(maps.length, (i) => ScheduleModel.fromMap(maps[i]));
+  }
+
+  Future<int> insertSchedule(ScheduleModel schedule) async {
+    final db = await database;
+    return await db.insert('schedules', schedule.toMap());
+  }
+
+  Future<int> updateSchedule(ScheduleModel schedule) async {
+    final db = await database;
+    return await db.update(
+      'schedules',
+      schedule.toMap(),
+      where: 'id = ?',
+      whereArgs: [schedule.id],
+    );
+  }
+
+  Future<int> deleteSchedule(int id) async {
+    final db = await database;
+    return await db.delete(
+      'schedules',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ============ CRUD SETTINGS ============
+  
+  Future<SettingsModel?> getSettings() async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query('settings');
+    if (maps.isNotEmpty) {
+      return SettingsModel.fromMap(maps.first);
+    }
+    return null;
+  }
+
+  Future<int> updateSettings(SettingsModel settings) async {
+    final db = await database;
+    return await db.update(
+      'settings',
+      settings.toMap(),
+      where: 'id = ?',
+      whereArgs: [1],
+    );
+  }
+
+  // ============ LOGS ============
+  
+  Future<void> addLog(String event, {String? details, String type = 'info'}) async {
+    final db = await database;
+    await db.insert('logs', {
+      'timestamp': DateTime.now().toIso8601String(),
+      'event': event,
+      'details': details ?? '',
+      'type': type,
+    });
+  }
+}

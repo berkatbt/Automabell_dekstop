@@ -1,0 +1,41 @@
+name: automabell_desktop
+description: Automatic Bell School System - Desktop Version
+version: 1.0.0
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # DATABASE - KHUSUS DESKTOP (GANTI INI!)
+  sqflite_common_ffi: ^2.3.0  # <-- Ini untuk Windows/Linux/Mac
+  path: ^1.8.0
+  path_provider: ^2.1.1
+  
+  # STATE MANAGEMENT
+  provider: ^6.0.5
+  
+  # AUDIO
+  audioplayers: ^5.2.1
+  
+  # UI & UTILS
+  intl: ^0.18.1
+  shared_preferences: ^2.2.2
+  
+  # DESKTOP FEATURES (OPSIONAL, TEST NANTI)
+  # system_tray: ^2.0.3
+  # flutter_local_notifications: ^15.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/audio/
+    - assets/images/
