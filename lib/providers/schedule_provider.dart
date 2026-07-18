@@ -188,4 +188,47 @@ class ScheduleProvider extends ChangeNotifier {
     _audio.dispose();
     super.dispose();
   }
+
+  // ============ METHOD UNTUK FILTER ============
+
+List<ScheduleModel> getSchedulesByDay(String day) {
+  return _schedules
+      .where((s) => s.day == day && s.isActive)
+      .toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+}
+
+List<String> getAllDays() {
+  const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+  return days;
+}
+
+// ============ METHOD UNTUK RESET TRIGGER ============
+
+Future<void> resetTriggerForToday() async {
+  String today = TimeUtils.getDayName(DateTime.now().weekday);
+  var todaySchedules = _schedules.where((s) => s.day == today).toList();
+  
+  for (var schedule in todaySchedules) {
+    if (schedule.isTriggered) {
+      var updated = ScheduleModel(
+        id: schedule.id,
+        day: schedule.day,
+        time: schedule.time,
+        label: schedule.label,
+        audioFile: schedule.audioFile,
+        isActive: schedule.isActive,
+        isTriggered: false,
+        mode: schedule.mode,
+      );
+      await _db.updateSchedule(updated);
+      int index = _schedules.indexWhere((s) => s.id == schedule.id);
+      if (index != -1) {
+        _schedules[index] = updated;
+      }
+    }
+  }
+  notifyListeners();
+}
+
 }

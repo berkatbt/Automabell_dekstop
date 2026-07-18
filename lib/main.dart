@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'; // <-- IMPORT INI!
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -38,8 +39,11 @@ class MyApp extends StatelessWidget {
           Locale('id', 'ID'),
           Locale('en', 'US'),
         ],
-        // HAPUS localizationsDelegates yang pake ... (spread)
-        // Karena gak perlu, default udah cukup
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,    // <-- INI PENTING!
+          GlobalWidgetsLocalizations.delegate,     // <-- INI PENTING!
+          GlobalCupertinoLocalizations.delegate,   // <-- INI PENTING!
+        ],
         theme: ThemeData.dark().copyWith(
           primaryColor: Colors.blueGrey[900],
           scaffoldBackgroundColor: Colors.grey[900],

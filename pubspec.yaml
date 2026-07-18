@@ -9,8 +9,12 @@ dependencies:
   flutter:
     sdk: flutter
   
-  # DATABASE - KHUSUS DESKTOP (GANTI INI!)
-  sqflite_common_ffi: ^2.3.0  # <-- Ini untuk Windows/Linux/Mac
+  # LOCALIZATIONS (WAJIB!)
+  flutter_localizations:
+    sdk: flutter
+  
+  # DATABASE - KHUSUS DESKTOP
+  sqflite_common_ffi: ^2.3.0
   path: ^1.8.0
   path_provider: ^2.1.1
   
@@ -19,14 +23,13 @@ dependencies:
   
   # AUDIO
   audioplayers: ^5.2.1
+
+  # FILE PICKER
+  file_picker: ^6.1.1 
   
   # UI & UTILS
-  intl: ^0.18.1
+  intl: ^0.20.2  # <-- UBAH KE 0.20.2!
   shared_preferences: ^2.2.2
-  
-  # DESKTOP FEATURES (OPSIONAL, TEST NANTI)
-  # system_tray: ^2.0.3
-  # flutter_local_notifications: ^15.1.0
 
 dev_dependencies:
   flutter_test:
