@@ -13,6 +13,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   
+  # system_tray: ^2.0.3
+ 
+  
   # DATABASE - KHUSUS DESKTOP
   sqflite_common_ffi: ^2.3.0
   path: ^1.8.0

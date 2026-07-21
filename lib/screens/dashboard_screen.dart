@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
 
 import '../providers/schedule_provider.dart';
@@ -12,6 +13,7 @@ import '../core/services/audio_service.dart';
 import '../core/databases/database_helper.dart';
 import '../models/settings_model.dart';
 import 'add_edit_schedule_screen.dart';
+import 'settings_screen.dart';  
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -24,7 +26,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DateTime _currentTime = DateTime.now();
   Timer? _timer;
   String _selectedDay = '';
-  
+  String _selectedManualAudio = 'audio-default.mp3';
+
+  // Audio List
+  List<String> _audioList = [];
+  bool _isLoadingAudio = true;
+
   // Audio
   final AudioService _audioService = AudioService();
   double _volume = 0.8;
@@ -41,6 +48,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
     _loadVolume();
     _checkAudioStatus();
+    _loadAudioList();
   }
 
   void _checkAudioStatus() {
@@ -87,12 +95,185 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  // ============ AMBIL DAFTAR AUDIO ============
+  Future<List<String>> _getAudioList() async {
+    // TAMBAHKAN SEMUA FILE AUDIO YANG ADA DI assets/audio/
+    List<String> audioFiles = [
+      'audio-default.mp3',
+      // Tambahkan file audio lain di sini
+      // 'bel_1.mp3',
+      // 'ssstik.io_1784351703428.mp3',
+    ];
+
+    audioFiles.sort();
+    return audioFiles;
+  }
+
+  Future<void> _loadAudioList() async {
+    setState(() {
+      _isLoadingAudio = true;
+    });
+
+    final list = await _getAudioList();
+    setState(() {
+      _audioList = list;
+      _isLoadingAudio = false;
+      if (_audioList.isNotEmpty) {
+        _selectedManualAudio = _audioList.first;
+      }
+    });
+  }
+
+  // ============ WIDGET NAVIGASI ITEM ============
+Widget _buildNavItem({
+  required IconData icon,
+  required String label,
+  required bool isActive,
+  required VoidCallback onTap,
+}) {
+  return InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(8),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: isActive ? Colors.blueGrey[700] : Colors.transparent,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: isActive ? Colors.white : Colors.grey[400],
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+              color: isActive ? Colors.white : Colors.grey[400],
+            ),
+          ),
+          if (isActive) ...[
+            const SizedBox(width: 6),
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                color: Colors.orange,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
   @override
   void dispose() {
     _timer?.cancel();
     _audioService.dispose();
     super.dispose();
   }
+
+  // ============ BEL MANUAL ============
+
+  Future<void> _playManualBell() async {
+    try {
+      String audioFile = _selectedManualAudio;
+
+      await _audioService.play(audioFile);
+      setState(() {
+        _isAudioPlaying = true;
+      });
+
+      final scheduleProvider =
+          Provider.of<ScheduleProvider>(context, listen: false);
+      await scheduleProvider.addLog(
+        'Bel manual diputar',
+        details: 'File: $audioFile',
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('🔔 Bel manual berbunyi!'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Gagal memutar bel: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopManualBell() async {
+    try {
+      await _audioService.stop();
+      setState(() {
+        _isAudioPlaying = false;
+      });
+
+      final scheduleProvider =
+          Provider.of<ScheduleProvider>(context, listen: false);
+      await scheduleProvider.addLog(
+        'Bel manual dihentikan',
+        type: 'warning',
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('⏹️ Bel dihentikan'),
+          backgroundColor: Colors.grey,
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (e) {
+      print('Error stopping bell: $e');
+    }
+  }
+
+  // ============ DELETE CONFIRM ============
+
+  void _confirmDelete(BuildContext context, ScheduleModel schedule) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Jadwal?'),
+        content: Text('Yakin ingin menghapus "${schedule.label}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final provider =
+                  Provider.of<ScheduleProvider>(context, listen: false);
+              await provider.deleteSchedule(schedule.id!);
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('🗑️ Jadwal berhasil dihapus!')),
+              );
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============ BUILD ============
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +284,74 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('automaBELL - Dashboard'),
+        // ============ HEADER MENU ============
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Container(
+            color: Colors.blueGrey[800],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                // Menu Beranda
+                _buildNavItem(
+                  icon: Icons.home,
+                  label: 'Beranda',
+                  isActive: true,
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('📍 Anda berada di Beranda'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                ),
+                // Menu Pengaturan
+                _buildNavItem(
+                  icon: Icons.settings,
+                  label: 'Pengaturan',
+                  isActive: false,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                // Menu Upload Sound
+                _buildNavItem(
+                  icon: Icons.upload_file,
+                  label: 'Upload Sound',
+                  isActive: false,
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content:
+                            Text('📤 Fitur Upload Sound akan segera hadir!'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
         actions: [
+          // Tombol Refresh Audio
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh Audio',
+            onPressed: () {
+              _loadAudioList();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('🔄 Daftar audio diperbarui!')),
+              );
+            },
+          ),
+          // Tombol Reset Status
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Reset Status Hari Ini',
@@ -114,6 +362,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               );
             },
           ),
+          // Tombol Tambah Jadwal
           IconButton(
             icon: const Icon(Icons.add_circle, color: Colors.green),
             tooltip: 'Tambah Jadwal',
@@ -134,7 +383,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ============ KOLOM KIRI (1/3) - DENGAN SCROLL ============
+            // ============ KOLOM KIRI (1/3) ============
             Expanded(
               flex: 1,
               child: SingleChildScrollView(
@@ -142,7 +391,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     DigitalClock(time: _currentTime),
                     const SizedBox(height: 16),
-                    
+
+                    // ============ CARD UTAMA ============
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(14.0),
@@ -158,17 +408,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              DateFormat('d MMMM y', 'id_ID').format(_currentTime),
+                              DateFormat('d MMMM y', 'id_ID')
+                                  .format(_currentTime),
                               style: const TextStyle(fontSize: 14),
                             ),
                             const Divider(thickness: 1, height: 16),
-                            
+
                             // Dropdown Filter Hari
                             DropdownButtonFormField<String>(
                               decoration: const InputDecoration(
                                 labelText: 'Filter Hari',
                                 border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
                                 isDense: true,
                               ),
                               value: _selectedDay,
@@ -184,9 +436,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 });
                               },
                             ),
-                            
+
                             const SizedBox(height: 10),
-                            
+
                             // Emergency STOP
                             SizedBox(
                               width: double.infinity,
@@ -196,7 +448,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   await scheduleProvider.emergencyStop();
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                      content: Text('🚨 EMERGENCY STOP! Semua audio berhenti'),
+                                      content: Text(
+                                          '🚨 EMERGENCY STOP! Semua audio berhenti'),
                                       backgroundColor: Colors.red,
                                     ),
                                   );
@@ -212,13 +465,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.red,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
                                 ),
                               ),
                             ),
-                            
+
                             const SizedBox(height: 6),
-                            
+
                             // Toggle System
                             SizedBox(
                               width: double.infinity,
@@ -244,18 +498,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ? Colors.orange
                                       : Colors.green,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
                                 ),
                               ),
                             ),
-                            
+
                             const SizedBox(height: 6),
-                            
+
                             // Volume Control
                             Row(
                               children: [
                                 Icon(
-                                  _volume > 0.5 ? Icons.volume_up : Icons.volume_down,
+                                  _volume > 0.5
+                                      ? Icons.volume_up
+                                      : Icons.volume_down,
                                   size: 18,
                                 ),
                                 const SizedBox(width: 6),
@@ -284,44 +541,59 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 ),
                               ],
                             ),
-                            
+
                             const SizedBox(height: 4),
-                            
+
                             // Status Audio
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: _isAudioPlaying ? Colors.green.withOpacity(0.15) : Colors.grey.withOpacity(0.1),
+                                color: _isAudioPlaying
+                                    ? Colors.green.withOpacity(0.15)
+                                    : Colors.grey.withOpacity(0.1),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                  color: _isAudioPlaying ? Colors.green : Colors.grey.shade600,
+                                  color: _isAudioPlaying
+                                      ? Colors.green
+                                      : Colors.grey.shade600,
                                 ),
                               ),
                               child: Row(
                                 children: [
                                   Icon(
-                                    _isAudioPlaying ? Icons.music_note : Icons.music_off,
-                                    color: _isAudioPlaying ? Colors.green : Colors.grey,
+                                    _isAudioPlaying
+                                        ? Icons.music_note
+                                        : Icons.music_off,
+                                    color: _isAudioPlaying
+                                        ? Colors.green
+                                        : Colors.grey,
                                     size: 14,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    _isAudioPlaying ? '🔊 Audio Active' : '🔇 Audio Idle',
+                                    _isAudioPlaying
+                                        ? '🔊 Audio Active'
+                                        : '🔇 Audio Idle',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: _isAudioPlaying ? Colors.green : Colors.grey,
+                                      color: _isAudioPlaying
+                                          ? Colors.green
+                                          : Colors.grey,
                                     ),
                                   ),
                                   if (_isAudioPlaying) ...[
                                     const Spacer(),
                                     ...List.generate(3, (index) {
                                       return Container(
-                                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 1),
                                         width: 3,
                                         height: 6 + (index * 3),
                                         decoration: BoxDecoration(
                                           color: Colors.green,
-                                          borderRadius: BorderRadius.circular(2),
+                                          borderRadius:
+                                              BorderRadius.circular(2),
                                         ),
                                       );
                                     }),
@@ -333,13 +605,176 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
+
+                    const SizedBox(height: 12),
+
+                    // ============ BEL MANUAL ============
+                    Card(
+                      color: Colors.blueGrey[800],
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '🔔 Bel Manual',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'Total: ',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Dropdown Pilih Audio
+                            DropdownButtonFormField<String>(
+                              decoration: const InputDecoration(
+                                labelText: 'Pilih Audio',
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                isDense: true,
+                              ),
+                              value: _selectedManualAudio,
+                              items: _isLoadingAudio
+                                  ? const [
+                                      DropdownMenuItem(
+                                        value: 'loading',
+                                        child: Text('Loading...'),
+                                      ),
+                                    ]
+                                  : _audioList.map((audio) {
+                                      return DropdownMenuItem(
+                                        value: audio,
+                                        child: Text(audio),
+                                      );
+                                    }).toList(),
+                              onChanged: _isLoadingAudio
+                                  ? null
+                                  : (value) {
+                                      setState(() {
+                                        _selectedManualAudio = value!;
+                                      });
+                                    },
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            // Tombol
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: _isAudioPlaying
+                                        ? null
+                                        : _playManualBell,
+                                    icon: const Icon(Icons.notifications_active,
+                                        size: 20),
+                                    label: const Text(
+                                      'Putar Bel',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.orange,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: _isAudioPlaying
+                                        ? _stopManualBell
+                                        : null,
+                                    icon: Icon(
+                                      _isAudioPlaying
+                                          ? Icons.stop
+                                          : Icons.stop_circle_outlined,
+                                      size: 20,
+                                    ),
+                                    label: Text(
+                                      _isAudioPlaying ? 'Stop' : 'Idle',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold),
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _isAudioPlaying
+                                          ? Colors.red
+                                          : Colors.grey[700],
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            // Status audio manual
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _isAudioPlaying
+                                    ? Colors.green.withOpacity(0.2)
+                                    : Colors.grey.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _isAudioPlaying
+                                        ? Icons.music_note
+                                        : Icons.music_off,
+                                    color: _isAudioPlaying
+                                        ? Colors.green
+                                        : Colors.grey,
+                                    size: 14,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      _isAudioPlaying
+                                          ? '🔊 Memutar: $_selectedManualAudio'
+                                          : '🔇 Bel siap digunakan',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: _isAudioPlaying
+                                            ? Colors.green
+                                            : Colors.grey,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            
+
             const SizedBox(width: 20),
-            
+
             // ============ KOLOM KANAN (2/3) ============
             Expanded(
               flex: 2,
@@ -395,34 +830,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, ScheduleModel schedule) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hapus Jadwal?'),
-        content: Text('Yakin ingin menghapus "${schedule.label}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final provider = Provider.of<ScheduleProvider>(context, listen: false);
-              await provider.deleteSchedule(schedule.id!);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('🗑️ Jadwal berhasil dihapus!')),
-              );
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Hapus'),
-          ),
-        ],
       ),
     );
   }

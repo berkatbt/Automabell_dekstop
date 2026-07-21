@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart'; // <-- IMPORT INI!
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -8,15 +7,16 @@ import 'dart:io';
 import 'providers/schedule_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/dashboard_screen.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Inisialisasi database untuk desktop
+  // Inisialisasi database
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
   
-  // Inisialisasi locale untuk format tanggal Indonesia
+  // Inisialisasi locale
   await initializeDateFormatting('id_ID', null);
   
   runApp(const MyApp());
@@ -40,9 +40,9 @@ class MyApp extends StatelessWidget {
           Locale('en', 'US'),
         ],
         localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,    // <-- INI PENTING!
-          GlobalWidgetsLocalizations.delegate,     // <-- INI PENTING!
-          GlobalCupertinoLocalizations.delegate,   // <-- INI PENTING!
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
         ],
         theme: ThemeData.dark().copyWith(
           primaryColor: Colors.blueGrey[900],

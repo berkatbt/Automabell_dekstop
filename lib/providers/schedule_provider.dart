@@ -104,7 +104,7 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
     
   } catch (e) {
-    print('❌ Trigger bell error: $e');
+    print('Trigger bell error: $e');
     // Tetap lanjut walau audio error
     await _db.addLog(
       'Error trigger bel',
@@ -231,4 +231,70 @@ Future<void> resetTriggerForToday() async {
   notifyListeners();
 }
 
+// ============ LOG ============
+
+Future<void> addLog(String event, {String? details, String type = 'info'}) async {
+  await _db.addLog(event, details: details, type: type);
+}
+// ============ TOGGLE SYSTEM ============
+
+Future<void> toggleSystemOn() async {
+  _isSystemOn = true;
+  var settings = await _db.getSettings();
+  if (settings != null) {
+    var newSettings = SettingsModel(
+      isSystemOn: true,
+      currentMode: _currentMode,
+      volume: settings.volume,
+      darkMode: settings.darkMode,
+      defaultSound: settings.defaultSound,
+    );
+    await _db.updateSettings(newSettings);
+  }
+  await _db.addLog('Sistem ON', type: 'info');
+  notifyListeners();
+}
+
+Future<void> toggleSystemOff() async {
+  _isSystemOn = false;
+  var settings = await _db.getSettings();
+  if (settings != null) {
+    var newSettings = SettingsModel(
+      isSystemOn: false,
+      currentMode: _currentMode,
+      volume: settings.volume,
+      darkMode: settings.darkMode,
+      defaultSound: settings.defaultSound,
+    );
+    await _db.updateSettings(newSettings);
+  }
+  await _db.addLog('Sistem OFF', type: 'warning');
+  notifyListeners();
+}
+
+// ============ SET MODE ============
+
+Future<void> setMode(String mode) async {
+  _currentMode = mode;
+  if (mode == 'libur') {
+    _isSystemOn = false;
+  } else {
+    _isSystemOn = true;
+  }
+  
+  var settings = await _db.getSettings();
+  if (settings != null) {
+    var newSettings = SettingsModel(
+      isSystemOn: _isSystemOn,
+      currentMode: mode,
+      volume: settings.volume,
+      darkMode: settings.darkMode,
+      defaultSound: settings.defaultSound,
+    );
+    await _db.updateSettings(newSettings);
+  }
+  
+  await _db.addLog('Mode diubah menjadi $mode', type: 'info');
+  notifyListeners();
+}
 }
