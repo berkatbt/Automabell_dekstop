@@ -15,7 +15,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late bool _isSystemOn;
   late String _currentMode;
-  late double _volume;
+  late double _volume;                                  //aku capek
   late bool _darkMode;
   late String _defaultSound;
 

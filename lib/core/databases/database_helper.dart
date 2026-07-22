@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:path/path.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart'; // <-- GANTI IMPORT!
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'; 
 import 'package:path_provider/path_provider.dart';
+import 'package:intl/intl.dart';
+import '../../models/log_model.dart';
 import '../../models/schedule_model.dart';
 import '../../models/settings_model.dart';
 
@@ -196,4 +198,46 @@ class DatabaseHelper {
       'type': type,
     });
   }
+
+  // ============ LOGS ============
+
+Future<List<LogModel>> getLogs({int limit = 100}) async {
+  final db = await database;
+  final List<Map<String, dynamic>> maps = await db.query(
+    'logs',
+    orderBy: 'id DESC',
+    limit: limit,
+  );
+  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+}
+
+Future<List<LogModel>> getLogsByType(String type, {int limit = 100}) async {
+  final db = await database;
+  final List<Map<String, dynamic>> maps = await db.query(
+    'logs',
+    where: 'type = ?',
+    whereArgs: [type],
+    orderBy: 'id DESC',
+    limit: limit,
+  );
+  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+}
+
+Future<List<LogModel>> getLogsByDate(DateTime date, {int limit = 100}) async {
+  final db = await database;
+  final String dateStr = DateFormat('yyyy-MM-dd').format(date);
+  final List<Map<String, dynamic>> maps = await db.query(
+    'logs',
+    where: "DATE(timestamp) = ?",
+    whereArgs: [dateStr],
+    orderBy: 'id DESC',
+    limit: limit,
+  );
+  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+}
+
+Future<int> clearLogs() async {
+  final db = await database;
+  return await db.delete('logs');
+}
 }

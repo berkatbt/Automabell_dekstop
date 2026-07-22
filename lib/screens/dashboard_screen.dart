@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
+import 'dart:io';
 
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
@@ -12,8 +13,11 @@ import '../models/schedule_model.dart';
 import '../core/services/audio_service.dart';
 import '../core/databases/database_helper.dart';
 import '../models/settings_model.dart';
+import 'log_screen.dart';
+import 'upload_sound_screen.dart';
 import 'add_edit_schedule_screen.dart';
 import 'settings_screen.dart';  
+import 'package:path_provider/path_provider.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -96,18 +100,66 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ AMBIL DAFTAR AUDIO ============
-  Future<List<String>> _getAudioList() async {
-    // TAMBAHKAN SEMUA FILE AUDIO YANG ADA DI assets/audio/
-    List<String> audioFiles = [
-      'audio-default.mp3',
-      // Tambahkan file audio lain di sini
-      // 'bel_1.mp3',
-      // 'ssstik.io_1784351703428.mp3',
-    ];
+// ============ AMBIL DAFTAR AUDIO DARI AppData + Assets ============
+Future<List<String>> _getAudioList() async {
+  List<String> audioFiles = [];
 
-    audioFiles.sort();
-    return audioFiles;
+  // ============ 1. BACA DARI AppData ============
+  try {
+    final dir = await getApplicationSupportDirectory();
+    final audioFolder = Directory('${dir.path}/audio');
+    if (await audioFolder.exists()) {
+      final files = audioFolder
+          .listSync()
+          .where((file) =>
+              file is File &&
+              (file.path.endsWith('.mp3') ||
+               file.path.endsWith('.wav') ||
+               file.path.endsWith('.aac')))
+          .map((file) => file.path.split('\\').last)
+          .toList();
+      audioFiles.addAll(files);
+    }
+  } catch (e) {
+    print('Error loading AppData audio: $e');
   }
+
+  // ============ 2. BACA DARI ASSETS ============
+  try {
+    final manifest = await rootBundle.loadString('AssetManifest.json');
+    final Map<String, dynamic> assetsMap = Map<String, dynamic>.from(
+      Uri.parse('data:application/json,$manifest').queryParameters,
+    );
+    final assetFiles = assetsMap.keys
+        .where((key) => key.startsWith('assets/audio/') && 
+            (key.endsWith('.mp3') || key.endsWith('.wav') || key.endsWith('.aac')))
+        .map((key) => key.replaceFirst('assets/audio/', ''))
+        .toList();
+    audioFiles.addAll(assetFiles);
+  } catch (e) {
+    // Fallback manual kalau AssetManifest gagal dibaca
+    audioFiles.addAll([
+      'audio-default.mp3',
+      'bel_1.mp3',
+      'bel_2.mp3',
+      'bel_3.mp3',
+      'bel_4.mp3',
+      'istirahat.mp3',
+      'default_bell.mp3',
+    ]);
+  }
+
+  // ============ 3. HAPUS DUPLIKAT & URUTKAN ============
+  audioFiles = audioFiles.toSet().toList();
+  audioFiles.sort();
+  
+  // Kalau kosong, kasih default
+  if (audioFiles.isEmpty) {
+    audioFiles = ['audio-default.mp3'];
+  }
+  
+  return audioFiles;
+}
 
   Future<void> _loadAudioList() async {
     setState(() {
@@ -306,6 +358,19 @@ Widget _buildNavItem({
                     );
                   },
                 ),
+                 _buildNavItem(
+          icon: Icons.history,
+          label: 'Log',
+          isActive: false,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const LogScreen(),
+              ),
+            );
+          },
+        ),
                 // Menu Pengaturan
                 _buildNavItem(
                   icon: Icons.settings,
@@ -326,11 +391,10 @@ Widget _buildNavItem({
                   label: 'Upload Sound',
                   isActive: false,
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content:
-                            Text('📤 Fitur Upload Sound akan segera hadir!'),
-                        duration: Duration(seconds: 2),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const UploadSoundScreen(),
                       ),
                     );
                   },
