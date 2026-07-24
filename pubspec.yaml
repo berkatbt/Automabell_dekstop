@@ -26,7 +26,7 @@ dependencies:
   provider: ^6.0.5
   
   # AUDIO
-  audioplayers: ^5.2.1
+  audioplayers: ^6.5.0
 
   # FILE PICKER
   file_picker: ^6.1.1 

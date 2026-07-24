@@ -19,12 +19,74 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
   bool _isUploading = false;
   String _uploadStatus = '';
 
+  // Daftar audio yang tersedia
+  List<String> _audioFiles = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAudioFiles();
+  }
+
   @override
   void dispose() {
     _audioPlayer.dispose();
     super.dispose();
   }
 
+  // ============ LOAD DAFTAR AUDIO ============
+  Future<void> _loadAudioFiles() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    List<String> files = [];
+
+    // 1. Baca dari AppData
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final audioFolder = Directory('${dir.path}/audio');
+      if (await audioFolder.exists()) {
+        final fileList = audioFolder
+            .listSync()
+            .where((file) =>
+                file is File &&
+                (file.path.endsWith('.mp3') ||
+                    file.path.endsWith('.wav') ||
+                    file.path.endsWith('.aac')))
+            .map((file) => file.path.split('\\').last)
+            .toList();
+        files.addAll(fileList);
+      }
+    } catch (e) {
+      print('Error loading AppData audio: $e');
+    }
+
+    // 2. Baca dari Assets (fallback)
+    if (files.isEmpty) {
+      files.addAll([
+        'audio-default.mp3',
+        'bel_1.mp3',
+        'bel_2.mp3',
+        'bel_3.mp3',
+        'bel_4.mp3',
+        'istirahat.mp3',
+        'default_bell.mp3',
+      ]);
+    }
+
+    // 3. Hapus duplikat & urutkan
+    files = files.toSet().toList();
+    files.sort();
+
+    setState(() {
+      _audioFiles = files;
+      _isLoading = false;
+    });
+  }
+
+  // ============ PILIH FILE ============
   Future<void> _pickAudioFile() async {
     try {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
@@ -39,7 +101,6 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
           _uploadStatus = '';
         });
 
-        // Preview otomatis
         await _previewAudio();
       }
     } catch (e) {
@@ -49,6 +110,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
     }
   }
 
+  // ============ PREVIEW ============
   Future<void> _previewAudio() async {
     if (_selectedFilePath == null) return;
 
@@ -72,85 +134,186 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
         });
       });
     } catch (e) {
+      String errorMsg = '❌ Gagal preview: Format audio tidak didukung!';
+      if (e.toString().contains('MediaEngine error')) {
+        errorMsg = '❌ Format audio tidak didukung. Gunakan MP3 standar (128-320kbps).';
+      }
       setState(() {
-        _uploadStatus = '❌ Gagal preview: $e';
+        _uploadStatus = errorMsg;
         _isPlaying = false;
       });
     }
   }
 
+  // ============ UPLOAD ============
   Future<void> _uploadAudio() async {
-  if (_selectedFilePath == null) {
+    if (_selectedFilePath == null) {
+      setState(() {
+        _uploadStatus = '⚠️ Pilih file audio terlebih dahulu!';
+      });
+
+      
+      return;
+    }
+    
     setState(() {
-      _uploadStatus = '⚠️ Pilih file audio terlebih dahulu!';
+      _isUploading = true;
+      _uploadStatus = '📤 Mengupload...';
     });
-    return;
+    
+    
+     
+    try {
+      File sourceFile = File(_selectedFilePath!);
+      if (!await sourceFile.exists()) {
+        throw Exception('File tidak ditemukan');
+      }
+
+      // Simpan ke AppData/audio
+      final dir = await getApplicationSupportDirectory();
+      String audioFolderPath = '${dir.path}/audio';
+      final audioDir = Directory(audioFolderPath);
+      if (!await audioDir.exists()) {
+        await audioDir.create(recursive: true);
+      }
+
+      String destinationPath = '$audioFolderPath/$_selectedFileName';
+      File destinationFile = File(destinationPath);
+
+      // Cegah duplikat
+      int counter = 1;
+      while (await destinationFile.exists()) {
+        String name = _selectedFileName!.split('.').first;
+        String ext = _selectedFileName!.split('.').last;
+        String newName = '${name}_$counter.$ext';
+        destinationPath = '$audioFolderPath/$newName';
+        destinationFile = File(destinationPath);
+        counter++;
+      }
+
+      await sourceFile.copy(destinationPath);
+
+      setState(() {
+        _isUploading = false;
+        _uploadStatus = '✅ Berhasil upload: ${destinationPath.split('\\').last}';
+        _selectedFilePath = null;
+        _selectedFileName = null;
+      });
+
+      // Refresh daftar audio
+      await _loadAudioFiles();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✅ File berhasil diupload!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      Navigator.pop(context); // Kembali ke halaman sebelumnya setelah upload 
+
+    } catch (e) {
+      setState(() {
+        _isUploading = false;
+        _uploadStatus = '❌ Gagal upload: $e';
+      });
+    }
   }
 
-  setState(() {
-    _isUploading = true;
-    _uploadStatus = '📤 Mengupload...';
-  });
+  // ============ PLAY AUDIO DARI DAFTAR ============
+  Future<void> _playAudio(String fileName) async {
+    try {
+      if (_isPlaying) {
+        await _audioPlayer.stop();
+        setState(() {
+          _isPlaying = false;
+        });
+        return;
+      }
 
-  try {
-    File sourceFile = File(_selectedFilePath!);
-    if (!await sourceFile.exists()) {
-      throw Exception('File tidak ditemukan');
+      // Gunakan AudioService atau langsung play
+      await _audioPlayer.play(DeviceFileSource(
+          '${(await getApplicationSupportDirectory()).path}/audio/$fileName'));
+      setState(() {
+        _isPlaying = true;
+      });
+      _audioPlayer.onPlayerComplete.listen((event) {
+        setState(() {
+          _isPlaying = false;
+        });
+      });
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Gagal memutar: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
+  }
 
-    // ============ GUNAKAN AppData ============
-    final dir = await getApplicationSupportDirectory();
-    String audioFolderPath = '${dir.path}/audio';
-    final audioDir = Directory(audioFolderPath);
-    if (!await audioDir.exists()) {
-      await audioDir.create(recursive: true);
-    }
-
-    String destinationPath = '$audioFolderPath/$_selectedFileName';
-    File destinationFile = File(destinationPath);
-
-    // Jika file sudah ada, tambahkan angka
-    int counter = 1;
-    while (await destinationFile.exists()) {
-      String name = _selectedFileName!.split('.')[0];
-      String ext = _selectedFileName!.split('.').last;
-      String newName = '${name}_$counter.$ext';
-      destinationPath = '$audioFolderPath/$newName';
-      destinationFile = File(destinationPath);
-      counter++;
-    }
-
-    await sourceFile.copy(destinationPath);
-
-    setState(() {
-      _isUploading = false;
-      _uploadStatus = '✅ Berhasil upload: ${destinationPath.split('\\').last}';
-      _selectedFilePath = null;
-      _selectedFileName = null;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('✅ File berhasil diupload ke: ${destinationPath.split('\\').last}'),
-        backgroundColor: Colors.green,
+  // ============ DELETE AUDIO ============
+  Future<void> _deleteAudio(String fileName) async {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Audio?'),
+        content: Text('Yakin ingin menghapus file "$fileName"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () async {
+              try {
+                final dir = await getApplicationSupportDirectory();
+                final filePath = '${dir.path}/audio/$fileName';
+                final file = File(filePath);
+                if (await file.exists()) {
+                  await file.delete();
+                }
+                await _loadAudioFiles();
+                Navigator.pop(context);
+                Navigator.pop(context, true); 
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('🗑️ File berhasil dihapus!'),
+                    backgroundColor: Colors.orange,
+                  ),
+                
+                );
+              } catch (e) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('❌ Gagal hapus: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Hapus'),
+          ),
+        ],
       ),
     );
-
-    // ============ REFRESH DAFTAR AUDIO DI DASHBOARD ============
-    // Opsional: panggil method refresh dari provider
-
-  } catch (e) {
-    setState(() {
-      _isUploading = false;
-      _uploadStatus = '❌ Gagal upload: $e';
-    });
   }
-}
+
+  // ============ BUILD ============
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('📤 Upload Sound'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadAudioFiles,
+            tooltip: 'Refresh daftar audio',
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
@@ -180,37 +343,43 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                     const SizedBox(height: 8),
                     Text(
                       'Pilih file audio (.mp3, .wav, .aac) dari komputer Anda. '
-                      'File akan otomatis tersimpan di folder assets/audio/',
+                      'File akan tersimpan di folder aplikasi dan bisa langsung dipakai.',
                       style: TextStyle(color: Colors.grey[400]),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '⚠️ Format yang didukung: MP3, WAV, OGG, FLAC (MP3 disarankan)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.orange[300],
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             // ============ TOMBOL PILIH FILE ============
-            Center(
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _isUploading ? null : _pickAudioFile,
-                  icon: const Icon(Icons.folder_open),
-                  label: const Text(
-                    'Pilih File Audio',
-                    style: TextStyle(fontSize: 16),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _isUploading ? null : _pickAudioFile,
+                icon: const Icon(Icons.folder_open),
+                label: const Text(
+                  'Pilih File Audio',
+                  style: TextStyle(fontSize: 16),
+                ),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
               ),
             ),
 
             const SizedBox(height: 16),
 
-            // ============ INFO FILE ============
+            // ============ INFO FILE TERPILIH ============
             if (_selectedFileName != null)
               Card(
                 color: Colors.blueGrey[800],
@@ -262,7 +431,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
 
             const SizedBox(height: 16),
 
-            // ============ TOMBOL PREVIEW & UPLOAD ============
+            // ============ TOMBOL UPLOAD ============
             if (_selectedFileName != null)
               Row(
                 children: [
@@ -353,31 +522,63 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                 ),
               ),
 
-            const Spacer(),
+            const SizedBox(height: 16),
 
-            // ============ INFO ============
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.blueGrey[900],
-                borderRadius: BorderRadius.circular(8),
+            // ============ DAFTAR AUDIO ============
+            const Text(
+              '📋 Daftar Audio Tersedia',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, size: 16, color: Colors.grey),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'File akan tersimpan di assets/audio/ dan '
-                      'langsung muncul di dropdown Bel Manual',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey[400],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ),
+            const SizedBox(height: 8),
+
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _audioFiles.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Belum ada file audio',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: _audioFiles.length,
+                          itemBuilder: (context, index) {
+                            final fileName = _audioFiles[index];
+                            return Card(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              child: ListTile(
+                                leading: const Icon(Icons.audiotrack,
+                                    color: Colors.orange),
+                                title: Text(
+                                  fileName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.play_arrow,
+                                          color: Colors.green),
+                                      onPressed: () => _playAudio(fileName),
+                                      tooltip: 'Play',
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete,
+                                          color: Colors.red),
+                                      onPressed: () => _deleteAudio(fileName),
+                                      tooltip: 'Hapus',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),

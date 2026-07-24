@@ -16,7 +16,7 @@ import '../models/settings_model.dart';
 import 'log_screen.dart';
 import 'upload_sound_screen.dart';
 import 'add_edit_schedule_screen.dart';
-import 'settings_screen.dart';  
+import 'settings_screen.dart';
 import 'package:path_provider/path_provider.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -101,66 +101,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // ============ AMBIL DAFTAR AUDIO ============
 // ============ AMBIL DAFTAR AUDIO DARI AppData + Assets ============
-Future<List<String>> _getAudioList() async {
-  List<String> audioFiles = [];
+  // ============ AMBIL DAFTAR AUDIO ============
+  Future<List<String>> _getAudioList() async {
+    List<String> audioFiles = [];
 
-  // ============ 1. BACA DARI AppData ============
-  try {
-    final dir = await getApplicationSupportDirectory();
-    final audioFolder = Directory('${dir.path}/audio');
-    if (await audioFolder.exists()) {
-      final files = audioFolder
-          .listSync()
-          .where((file) =>
-              file is File &&
-              (file.path.endsWith('.mp3') ||
-               file.path.endsWith('.wav') ||
-               file.path.endsWith('.aac')))
-          .map((file) => file.path.split('\\').last)
-          .toList();
-      audioFiles.addAll(files);
+    // 1. BACA DARI AppData
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final audioFolder = Directory('${dir.path}/audio');
+      if (await audioFolder.exists()) {
+        final files = audioFolder
+            .listSync()
+            .where((file) =>
+                file is File &&
+                (file.path.endsWith('.mp3') ||
+                    file.path.endsWith('.wav') ||
+                    file.path.endsWith('.aac')))
+            .map((file) => file.path.split('\\').last)
+            .toList();
+        audioFiles.addAll(files);
+      }
+    } catch (e) {
+      print('Error loading AppData audio: $e');
     }
-  } catch (e) {
-    print('Error loading AppData audio: $e');
+
+    // 2. BACA DARI ASSETS (fallback)
+    try {
+      final manifest = await rootBundle.loadString('AssetManifest.json');
+      final Map<String, dynamic> assetsMap = Map<String, dynamic>.from(
+        Uri.parse('data:application/json,$manifest').queryParameters,
+      );
+      final assetFiles = assetsMap.keys
+          .where((key) =>
+              key.startsWith('assets/audio/') &&
+              (key.endsWith('.mp3') ||
+                  key.endsWith('.wav') ||
+                  key.endsWith('.aac')))
+          .map((key) => key.replaceFirst('assets/audio/', ''))
+          .toList();
+      audioFiles.addAll(assetFiles);
+    } catch (e) {
+      // Fallback manual kalau AssetManifest gagal
+      audioFiles.addAll([
+        // 'audio-default.mp3',
+        // 'bel_1.mp3',
+        // 'bel_2.mp3',
+        // 'bel_3.mp3',
+        // 'bel_4.mp3',
+        // 'istirahat.mp3',
+        // 'default_bell.mp3',
+      ]);
+    }
+
+    // 3. HAPUS DUPLIKAT & URUTKAN
+    audioFiles = audioFiles.toSet().toList();
+    audioFiles.sort();
+
+    // // 4. KALAU KOSONG, KASIH DEFAULT
+    // if (audioFiles.isEmpty) {
+    //   audioFiles = ['audio-default.mp3'];
+    // }
+
+    return audioFiles;
   }
 
-  // ============ 2. BACA DARI ASSETS ============
-  try {
-    final manifest = await rootBundle.loadString('AssetManifest.json');
-    final Map<String, dynamic> assetsMap = Map<String, dynamic>.from(
-      Uri.parse('data:application/json,$manifest').queryParameters,
-    );
-    final assetFiles = assetsMap.keys
-        .where((key) => key.startsWith('assets/audio/') && 
-            (key.endsWith('.mp3') || key.endsWith('.wav') || key.endsWith('.aac')))
-        .map((key) => key.replaceFirst('assets/audio/', ''))
-        .toList();
-    audioFiles.addAll(assetFiles);
-  } catch (e) {
-    // Fallback manual kalau AssetManifest gagal dibaca
-    audioFiles.addAll([
-      'audio-default.mp3',
-      'bel_1.mp3',
-      'bel_2.mp3',
-      'bel_3.mp3',
-      'bel_4.mp3',
-      'istirahat.mp3',
-      'default_bell.mp3',
-    ]);
-  }
-
-  // ============ 3. HAPUS DUPLIKAT & URUTKAN ============
-  audioFiles = audioFiles.toSet().toList();
-  audioFiles.sort();
-  
-  // Kalau kosong, kasih default
-  if (audioFiles.isEmpty) {
-    audioFiles = ['audio-default.mp3'];
-  }
-  
-  return audioFiles;
-}
-
+// ============ LOAD AUDIO LIST ============
   Future<void> _loadAudioList() async {
     setState(() {
       _isLoadingAudio = true;
@@ -171,60 +176,78 @@ Future<List<String>> _getAudioList() async {
       _audioList = list;
       _isLoadingAudio = false;
       if (_audioList.isNotEmpty) {
-        _selectedManualAudio = _audioList.first;
+        // Kalau audio yang dipilih sekarang gak ada di list, pilih yang pertama
+        if (!_audioList.contains(_selectedManualAudio)) {
+          _selectedManualAudio = _audioList.first;
+        }
       }
     });
   }
 
+  // Future<void> _loadAudioList() async {
+  //   setState(() {
+  //     _isLoadingAudio = true;
+  //   });
+
+  //   final list = await _getAudioList();
+  //   setState(() {
+  //     _audioList = list;
+  //     _isLoadingAudio = false;
+  //     if (_audioList.isNotEmpty) {
+  //       _selectedManualAudio = _audioList.first;
+  //     }
+  //   });
+  // }
+
   // ============ WIDGET NAVIGASI ITEM ============
-Widget _buildNavItem({
-  required IconData icon,
-  required String label,
-  required bool isActive,
-  required VoidCallback onTap,
-}) {
-  return InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(8),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: isActive ? Colors.blueGrey[700] : Colors.transparent,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 18,
-            color: isActive ? Colors.white : Colors.grey[400],
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+  Widget _buildNavItem({
+    required IconData icon,
+    required String label,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: isActive ? Colors.blueGrey[700] : Colors.transparent,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 18,
               color: isActive ? Colors.white : Colors.grey[400],
             ),
-          ),
-          if (isActive) ...[
-            const SizedBox(width: 6),
-            Container(
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(
-                color: Colors.orange,
-                shape: BoxShape.circle,
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                color: isActive ? Colors.white : Colors.grey[400],
               ),
             ),
+            if (isActive) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: Colors.orange,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   @override
   void dispose() {
@@ -358,19 +381,19 @@ Widget _buildNavItem({
                     );
                   },
                 ),
-                 _buildNavItem(
-          icon: Icons.history,
-          label: 'Log',
-          isActive: false,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const LogScreen(),
-              ),
-            );
-          },
-        ),
+                _buildNavItem(
+                  icon: Icons.history,
+                  label: 'Log',
+                  isActive: false,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const LogScreen(),
+                      ),
+                    );
+                  },
+                ),
                 // Menu Pengaturan
                 _buildNavItem(
                   icon: Icons.settings,
@@ -390,13 +413,22 @@ Widget _buildNavItem({
                   icon: Icons.upload_file,
                   label: 'Upload Sound',
                   isActive: false,
-                  onTap: () {
-                    Navigator.push(
+                  onTap: () async {
+                    final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => const UploadSoundScreen(),
                       ),
                     );
+                    if (result == true) {
+                      _loadAudioList();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('🔄 Daftar audio diperbarui!'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    }
                   },
                 ),
               ],
@@ -673,6 +705,7 @@ Widget _buildNavItem({
                     const SizedBox(height: 12),
 
                     // ============ BEL MANUAL ============
+
                     Card(
                       color: Colors.blueGrey[800],
                       child: Padding(
@@ -701,7 +734,7 @@ Widget _buildNavItem({
                             ),
                             const SizedBox(height: 8),
 
-                            // Dropdown Pilih Audio
+                            // ============ DROPDOWN PILIH AUDIO ============
                             DropdownButtonFormField<String>(
                               decoration: const InputDecoration(
                                 labelText: 'Pilih Audio',
@@ -733,9 +766,19 @@ Widget _buildNavItem({
                                     },
                             ),
 
+                            // ============ TAMPILAN JUMLAH AUDIO ============
+                            const SizedBox(height: 4),
+                            Text(
+                              'Total audio: ${_audioList.length}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey[500],
+                              ),
+                            ),
+
                             const SizedBox(height: 8),
 
-                            // Tombol
+                            // ============ TOMBOL ============
                             Row(
                               children: [
                                 Expanded(
@@ -790,7 +833,7 @@ Widget _buildNavItem({
 
                             const SizedBox(height: 8),
 
-                            // Status audio manual
+                            // ============ STATUS AUDIO MANUAL ============
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 4),
