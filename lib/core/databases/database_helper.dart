@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:path/path.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart'; 
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import '../../models/log_model.dart';
@@ -25,12 +25,12 @@ class DatabaseHelper {
     // Gunakan getApplicationSupportDirectory untuk desktop
     Directory appDir = await getApplicationSupportDirectory();
     String dbPath = join(appDir.path, 'automabell.db');
-    
+
     print('📁 Database path: $dbPath'); // Debug
-    
+
     return await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -38,7 +38,22 @@ class DatabaseHelper {
 
   Future<void> _onCreate(Database db, int version) async {
     print('🔄 Creating database...');
-    
+ 
+    // Tabel users
+    await db.execute('''
+      CREATE TABLE users(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        password TEXT NOT NULL,
+        role TEXT DEFAULT 'user'
+        )
+      ''');
+    await db.insert('users', {
+      'username' : 'admin',
+      'password' : 'admin123',
+      'role' : 'admin'
+    });  
+
     // Tabel schedules
     await db.execute('''
       CREATE TABLE schedules(
@@ -87,34 +102,109 @@ class DatabaseHelper {
 
     // Insert default schedules
     await _insertDefaultSchedules(db);
-    
+
     print('✅ Database created successfully!');
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    print('🔄 Upgrading database from $oldVersion to $newVersion');
-    // Handle migrasi database jika ada update
+  if (oldVersion < 2) {
+    // Cek apakah tabel users sudah ada
+    final result = await db.query('sqlite_master', 
+      where: 'type = ? AND name = ?', 
+      whereArgs: ['table', 'users']
+    );
+    if (result.isEmpty) {
+      await db.execute('''
+        CREATE TABLE users(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE,
+          password TEXT NOT NULL,
+          role TEXT DEFAULT 'user'
+        )
+      ''');
+      await db.insert('users', {
+        'username': 'admin',
+        'password': 'admin123',
+        'role': 'admin',
+      });
+    }
   }
+}
 
   Future<void> _insertDefaultSchedules(Database db) async {
     // Data jadwal default (dari website)
     List<Map<String, dynamic>> defaultSchedules = [
       // Senin
-      {'day': 'Senin', 'time': '07:00', 'label': 'Jam ke 1', 'audioFile': 'bel_1.mp3'},
-      {'day': 'Senin', 'time': '07:45', 'label': 'Jam ke 2', 'audioFile': 'bel_2.mp3'},
-      {'day': 'Senin', 'time': '08:30', 'label': 'Jam ke 3', 'audioFile': 'bel_3.mp3'},
-      {'day': 'Senin', 'time': '09:15', 'label': 'Jam ke 4', 'audioFile': 'bel_4.mp3'},
-      {'day': 'Senin', 'time': '10:00', 'label': 'ISTIRAHAT', 'audioFile': 'istirahat.mp3'},
-      
+      {
+        'day': 'Senin',
+        'time': '07:00',
+        'label': 'Jam ke 1',
+        'audioFile': 'bel_1.mp3'
+      },
+      {
+        'day': 'Senin',
+        'time': '07:45',
+        'label': 'Jam ke 2',
+        'audioFile': 'bel_2.mp3'
+      },
+      {
+        'day': 'Senin',
+        'time': '08:30',
+        'label': 'Jam ke 3',
+        'audioFile': 'bel_3.mp3'
+      },
+      {
+        'day': 'Senin',
+        'time': '09:15',
+        'label': 'Jam ke 4',
+        'audioFile': 'bel_4.mp3'
+      },
+      {
+        'day': 'Senin',
+        'time': '10:00',
+        'label': 'ISTIRAHAT',
+        'audioFile': 'istirahat.mp3'
+      },
+
       // Rabu (dari website)
-      {'day': 'Rabu', 'time': '00:25', 'label': 'Jam ke 1', 'audioFile': 'Pelajaran ke 1.mp3'},
-      {'day': 'Rabu', 'time': '00:25', 'label': '5 Menit Akhir Istirahat Pertama', 'audioFile': '5 Menit Akhir Istirahat Pertama.mp3'},
-      {'day': 'Rabu', 'time': '10:15', 'label': 'ISTIRAHAT', 'audioFile': 'Istirahat.mp3'},
-      
+      {
+        'day': 'Rabu',
+        'time': '00:25',
+        'label': 'Jam ke 1',
+        'audioFile': 'Pelajaran ke 1.mp3'
+      },
+      {
+        'day': 'Rabu',
+        'time': '00:25',
+        'label': '5 Menit Akhir Istirahat Pertama',
+        'audioFile': '5 Menit Akhir Istirahat Pertama.mp3'
+      },
+      {
+        'day': 'Rabu',
+        'time': '10:15',
+        'label': 'ISTIRAHAT',
+        'audioFile': 'Istirahat.mp3'
+      },
+
       // Jumat
-      {'day': 'Jumat', 'time': '07:00', 'label': 'Jam ke 1', 'audioFile': 'bel_1.mp3'},
-      {'day': 'Jumat', 'time': '07:45', 'label': 'Jam ke 2', 'audioFile': 'bel_2.mp3'},
-      {'day': 'Jumat', 'time': '08:30', 'label': 'Jam ke 3', 'audioFile': 'bel_3.mp3'},
+      {
+        'day': 'Jumat',
+        'time': '07:00',
+        'label': 'Jam ke 1',
+        'audioFile': 'bel_1.mp3'
+      },
+      {
+        'day': 'Jumat',
+        'time': '07:45',
+        'label': 'Jam ke 2',
+        'audioFile': 'bel_2.mp3'
+      },
+      {
+        'day': 'Jumat',
+        'time': '08:30',
+        'label': 'Jam ke 3',
+        'audioFile': 'bel_3.mp3'
+      },
     ];
 
     for (var schedule in defaultSchedules) {
@@ -124,7 +214,7 @@ class DatabaseHelper {
   }
 
   // ============ CRUD SCHEDULES ============
-  
+
   Future<List<ScheduleModel>> getSchedulesByDay(String day) async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
@@ -167,7 +257,7 @@ class DatabaseHelper {
   }
 
   // ============ CRUD SETTINGS ============
-  
+
   Future<SettingsModel?> getSettings() async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query('settings');
@@ -188,8 +278,9 @@ class DatabaseHelper {
   }
 
   // ============ LOGS ============
-  
-  Future<void> addLog(String event, {String? details, String type = 'info'}) async {
+
+  Future<void> addLog(String event,
+      {String? details, String type = 'info'}) async {
     final db = await database;
     await db.insert('logs', {
       'timestamp': DateTime.now().toIso8601String(),
@@ -201,43 +292,96 @@ class DatabaseHelper {
 
   // ============ LOGS ============
 
-Future<List<LogModel>> getLogs({int limit = 100}) async {
+  Future<List<LogModel>> getLogs({int limit = 100}) async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query(
+      'logs',
+      orderBy: 'id DESC',
+      limit: limit,
+    );
+    return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+  }
+
+  Future<List<LogModel>> getLogsByType(String type, {int limit = 100}) async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.query(
+      'logs',
+      where: 'type = ?',
+      whereArgs: [type],
+      orderBy: 'id DESC',
+      limit: limit,
+    );
+    return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+  }
+
+  Future<List<LogModel>> getLogsByDate(DateTime date, {int limit = 100}) async {
+    final db = await database;
+    final String dateStr = DateFormat('yyyy-MM-dd').format(date);
+    final List<Map<String, dynamic>> maps = await db.query(
+      'logs',
+      where: "DATE(timestamp) = ?",
+      whereArgs: [dateStr],
+      orderBy: 'id DESC',
+      limit: limit,
+    );
+    return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+  }
+
+  Future<int> clearLogs() async {
+    final db = await database;
+    return await db.delete('logs');
+  }
+
+  // Future<map<String, dynamic>?> getUser(String username, String password) asyn {
+  //   final db = await databases;
+  //   final List<map<String, dynamic>> maps = await db.query(
+  //     'users',
+  //     where: 'username = ? AND password = ?',
+  //     whereArgs: [username, password], 
+  //   );
+  //   if (maps.isNotEmpaty) {
+  //     return maps.first;
+  //   }
+  //   return null
+  // }
+
+  // Future<map<String, dynamic>?> getUserbyUsername(String username) async {
+  //   final db = await databases;
+  //   final List<Map<String, dynamic>> maps = await db.query(
+  //     'users',
+  //     where: 'username = ?',
+  //     whereArgs: [username],
+  //   );
+  //   if (maps.isNotEmpty) {
+  //     return maps.first
+  //   } 
+  //   return
+  // }
+  // ============ USER METHODS ============
+
+Future<Map<String, dynamic>?> getUser(String username, String password) async {
   final db = await database;
   final List<Map<String, dynamic>> maps = await db.query(
-    'logs',
-    orderBy: 'id DESC',
-    limit: limit,
+    'users',
+    where: 'username = ? AND password = ?',
+    whereArgs: [username, password],
   );
-  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
+  if (maps.isNotEmpty) {
+    return maps.first;
+  }
+  return null;
 }
 
-Future<List<LogModel>> getLogsByType(String type, {int limit = 100}) async {
+Future<Map<String, dynamic>?> getUserByUsername(String username) async {
   final db = await database;
   final List<Map<String, dynamic>> maps = await db.query(
-    'logs',
-    where: 'type = ?',
-    whereArgs: [type],
-    orderBy: 'id DESC',
-    limit: limit,
+    'users',
+    where: 'username = ?',
+    whereArgs: [username],
   );
-  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
-}
-
-Future<List<LogModel>> getLogsByDate(DateTime date, {int limit = 100}) async {
-  final db = await database;
-  final String dateStr = DateFormat('yyyy-MM-dd').format(date);
-  final List<Map<String, dynamic>> maps = await db.query(
-    'logs',
-    where: "DATE(timestamp) = ?",
-    whereArgs: [dateStr],
-    orderBy: 'id DESC',
-    limit: limit,
-  );
-  return List.generate(maps.length, (i) => LogModel.fromMap(maps[i]));
-}
-
-Future<int> clearLogs() async {
-  final db = await database;
-  return await db.delete('logs');
+  if (maps.isNotEmpty) {
+    return maps.first;
+  }
+  return null;
 }
 }

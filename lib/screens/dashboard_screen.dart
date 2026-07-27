@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 
 import '../providers/schedule_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/auth_provider.dart';
+import 'export_import_screen.dart';
 import '../widgets/digital_clock.dart';
 import '../widgets/schedule_table.dart';
 import '../models/schedule_model.dart';
@@ -17,7 +20,6 @@ import 'log_screen.dart';
 import 'upload_sound_screen.dart';
 import 'add_edit_schedule_screen.dart';
 import 'settings_screen.dart';
-import 'package:path_provider/path_provider.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -100,8 +102,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ AMBIL DAFTAR AUDIO ============
-// ============ AMBIL DAFTAR AUDIO DARI AppData + Assets ============
-  // ============ AMBIL DAFTAR AUDIO ============
   Future<List<String>> _getAudioList() async {
     List<String> audioFiles = [];
 
@@ -141,31 +141,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           .toList();
       audioFiles.addAll(assetFiles);
     } catch (e) {
-      // Fallback manual kalau AssetManifest gagal
-      audioFiles.addAll([
-        // 'audio-default.mp3',
-        // 'bel_1.mp3',
-        // 'bel_2.mp3',
-        // 'bel_3.mp3',
-        // 'bel_4.mp3',
-        // 'istirahat.mp3',
-        // 'default_bell.mp3',
-      ]);
+      // Gagal baca assets, biarkan kosong (tidak pakai fallback hardcode)
     }
 
     // 3. HAPUS DUPLIKAT & URUTKAN
     audioFiles = audioFiles.toSet().toList();
     audioFiles.sort();
 
-    // // 4. KALAU KOSONG, KASIH DEFAULT
-    // if (audioFiles.isEmpty) {
-    //   audioFiles = ['audio-default.mp3'];
-    // }
-
     return audioFiles;
   }
 
-// ============ LOAD AUDIO LIST ============
+  // ============ LOAD AUDIO LIST ============
   Future<void> _loadAudioList() async {
     setState(() {
       _isLoadingAudio = true;
@@ -176,28 +162,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _audioList = list;
       _isLoadingAudio = false;
       if (_audioList.isNotEmpty) {
-        // Kalau audio yang dipilih sekarang gak ada di list, pilih yang pertama
         if (!_audioList.contains(_selectedManualAudio)) {
           _selectedManualAudio = _audioList.first;
         }
       }
     });
   }
-
-  // Future<void> _loadAudioList() async {
-  //   setState(() {
-  //     _isLoadingAudio = true;
-  //   });
-
-  //   final list = await _getAudioList();
-  //   setState(() {
-  //     _audioList = list;
-  //     _isLoadingAudio = false;
-  //     if (_audioList.isNotEmpty) {
-  //       _selectedManualAudio = _audioList.first;
-  //     }
-  //   });
-  // }
 
   // ============ WIDGET NAVIGASI ITEM ============
   Widget _buildNavItem({
@@ -257,11 +227,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ BEL MANUAL ============
-
   Future<void> _playManualBell() async {
     try {
       String audioFile = _selectedManualAudio;
-
       await _audioService.play(audioFile);
       setState(() {
         _isAudioPlaying = true;
@@ -277,6 +245,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('🔔 Bel manual berbunyi!'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Gagal memutar bel: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // ============ PLAY DEFAULT BELL (untuk user belum login) ============
+  Future<void> _playDefaultBell() async {
+    try {
+      await _audioService.play('audio-default.mp3');
+      setState(() {
+        _isAudioPlaying = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('🔔 Bel berbunyi!'),
           backgroundColor: Colors.orange,
           duration: Duration(seconds: 1),
         ),
@@ -318,7 +310,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ DELETE CONFIRM ============
-
   void _confirmDelete(BuildContext context, ScheduleModel schedule) {
     showDialog(
       context: context,
@@ -349,595 +340,754 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ BUILD ============
-
   @override
   Widget build(BuildContext context) {
-    final scheduleProvider = Provider.of<ScheduleProvider>(context);
-    final days = scheduleProvider.getAllDays();
-    var filteredSchedules = scheduleProvider.getSchedulesByDay(_selectedDay);
+    return Consumer<AuthProvider>(
+      builder: (context, authProvider, child) {
+        final isLoggedIn = authProvider.isLoggedIn;
+        final isAdmin = authProvider.isAdmin;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('automaBELL - Dashboard'),
-        // ============ HEADER MENU ============
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Container(
-            color: Colors.blueGrey[800],
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                // Menu Beranda
-                _buildNavItem(
-                  icon: Icons.home,
-                  label: 'Beranda',
-                  isActive: true,
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('📍 Anda berada di Beranda'),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
-                  },
-                ),
-                _buildNavItem(
-                  icon: Icons.history,
-                  label: 'Log',
-                  isActive: false,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const LogScreen(),
-                      ),
-                    );
-                  },
-                ),
-                // Menu Pengaturan
-                _buildNavItem(
-                  icon: Icons.settings,
-                  label: 'Pengaturan',
-                  isActive: false,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const SettingsScreen(),
-                      ),
-                    );
-                  },
-                ),
-                // Menu Upload Sound
-                _buildNavItem(
-                  icon: Icons.upload_file,
-                  label: 'Upload Sound',
-                  isActive: false,
-                  onTap: () async {
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const UploadSoundScreen(),
-                      ),
-                    );
-                    if (result == true) {
-                      _loadAudioList();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('🔄 Daftar audio diperbarui!'),
-                          duration: Duration(seconds: 1),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          // Tombol Refresh Audio
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh Audio',
-            onPressed: () {
-              _loadAudioList();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('🔄 Daftar audio diperbarui!')),
-              );
-            },
-          ),
-          // Tombol Reset Status
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Reset Status Hari Ini',
-            onPressed: () async {
-              await scheduleProvider.resetTriggerForToday();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('🔄 Status jadwal direset!')),
-              );
-            },
-          ),
-          // Tombol Tambah Jadwal
-          IconButton(
-            icon: const Icon(Icons.add_circle, color: Colors.green),
-            tooltip: 'Tambah Jadwal',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const AddEditScheduleScreen(),
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ============ KOLOM KIRI (1/3) ============
-            Expanded(
-              flex: 1,
-              child: SingleChildScrollView(
-                child: Column(
+        final scheduleProvider = Provider.of<ScheduleProvider>(context);
+        final days = scheduleProvider.getAllDays();
+        var filteredSchedules =
+            scheduleProvider.getSchedulesByDay(_selectedDay);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('automaBELL - Dashboard'),
+            // ============ TOMBOL LOGOUT (hanya jika login) ============
+            leading: isLoggedIn
+                ? IconButton(
+                    icon: const Icon(Icons.logout),
+                    tooltip: 'Logout',
+                    onPressed: () async {
+                      await authProvider.logout();
+                      // Refresh halaman agar UI berubah
+                      setState(() {});
+                    },
+                  )
+                : null,
+            // ============ ACTION BUTTONS (hanya jika login) ============
+            actions: isLoggedIn
+                ? [
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Refresh Audio',
+                      onPressed: () {
+                        _loadAudioList();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('🔄 Daftar audio diperbarui!')),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Reset Status Hari Ini',
+                      onPressed: () async {
+                        await scheduleProvider.resetTriggerForToday();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('🔄 Status jadwal direset!')),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle, color: Colors.green),
+                      tooltip: 'Tambah Jadwal',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const AddEditScheduleScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ]
+                : null,
+            // ============ HEADER MENU ============
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(48),
+              child: Container(
+                color: Colors.blueGrey[800],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    DigitalClock(time: _currentTime),
-                    const SizedBox(height: 16),
-
-                    // ============ CARD UTAMA ============
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14.0),
-                        child: Column(
-                          children: [
-                            // Hari & Tanggal
-                            Text(
-                              DateFormat('EEEE', 'id_ID').format(_currentTime),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              DateFormat('d MMMM y', 'id_ID')
-                                  .format(_currentTime),
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                            const Divider(thickness: 1, height: 16),
-
-                            // Dropdown Filter Hari
-                            DropdownButtonFormField<String>(
-                              decoration: const InputDecoration(
-                                labelText: 'Filter Hari',
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                isDense: true,
-                              ),
-                              value: _selectedDay,
-                              items: days.map((day) {
-                                return DropdownMenuItem(
-                                  value: day,
-                                  child: Text(day),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedDay = value!;
-                                });
-                              },
-                            ),
-
-                            const SizedBox(height: 10),
-
-                            // Emergency STOP
-                            SizedBox(
-                              width: double.infinity,
-                              height: 40,
-                              child: ElevatedButton.icon(
-                                onPressed: () async {
-                                  await scheduleProvider.emergencyStop();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                          '🚨 EMERGENCY STOP! Semua audio berhenti'),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.stop_circle, size: 22),
-                                label: const Text(
-                                  'EMERGENCY STOP',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.red,
-                                  foregroundColor: Colors.white,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 4),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // Toggle System
-                            SizedBox(
-                              width: double.infinity,
-                              height: 38,
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  scheduleProvider.toggleSystem();
-                                },
-                                icon: Icon(
-                                  scheduleProvider.isSystemOn
-                                      ? Icons.power_settings_new
-                                      : Icons.power_off,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  scheduleProvider.isSystemOn
-                                      ? 'Matikan Sistem'
-                                      : 'Nyalakan Sistem',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: scheduleProvider.isSystemOn
-                                      ? Colors.orange
-                                      : Colors.green,
-                                  foregroundColor: Colors.white,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 4),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // Volume Control
-                            Row(
-                              children: [
-                                Icon(
-                                  _volume > 0.5
-                                      ? Icons.volume_up
-                                      : Icons.volume_down,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Slider(
-                                    value: _volume,
-                                    min: 0,
-                                    max: 1,
-                                    divisions: 10,
-                                    label: '${(_volume * 100).round()}%',
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _volume = value;
-                                      });
-                                      _audioService.setVolume(value);
-                                      _saveVolumeToDb(value);
-                                    },
-                                  ),
-                                ),
-                                Text(
-                                  '${(_volume * 100).round()}%',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 4),
-
-                            // Status Audio
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: _isAudioPlaying
-                                    ? Colors.green.withOpacity(0.15)
-                                    : Colors.grey.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: _isAudioPlaying
-                                      ? Colors.green
-                                      : Colors.grey.shade600,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _isAudioPlaying
-                                        ? Icons.music_note
-                                        : Icons.music_off,
-                                    color: _isAudioPlaying
-                                        ? Colors.green
-                                        : Colors.grey,
-                                    size: 14,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    _isAudioPlaying
-                                        ? '🔊 Audio Active'
-                                        : '🔇 Audio Idle',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: _isAudioPlaying
-                                          ? Colors.green
-                                          : Colors.grey,
-                                    ),
-                                  ),
-                                  if (_isAudioPlaying) ...[
-                                    const Spacer(),
-                                    ...List.generate(3, (index) {
-                                      return Container(
-                                        margin: const EdgeInsets.symmetric(
-                                            horizontal: 1),
-                                        width: 3,
-                                        height: 6 + (index * 3),
-                                        decoration: BoxDecoration(
-                                          color: Colors.green,
-                                          borderRadius:
-                                              BorderRadius.circular(2),
-                                        ),
-                                      );
-                                    }),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    // Beranda (selalu tampil)
+                    _buildNavItem(
+                      icon: Icons.home,
+                      label: 'Beranda',
+                      isActive: true,
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('📍 Anda berada di Beranda'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
                     ),
 
-                    const SizedBox(height: 12),
-
-                    // ============ BEL MANUAL ============
-
-                    Card(
-                      color: Colors.blueGrey[800],
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '🔔 Bel Manual',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  'Total: ',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-
-                            // ============ DROPDOWN PILIH AUDIO ============
-                            DropdownButtonFormField<String>(
-                              decoration: const InputDecoration(
-                                labelText: 'Pilih Audio',
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                isDense: true,
+                     _buildNavItem(
+                          icon: Icons.settings,
+                          label: 'Pengaturan',
+                          isActive: false,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const SettingsScreen(),
                               ),
-                              value: _selectedManualAudio,
-                              items: _isLoadingAudio
-                                  ? const [
-                                      DropdownMenuItem(
-                                        value: 'loading',
-                                        child: Text('Loading...'),
-                                      ),
-                                    ]
-                                  : _audioList.map((audio) {
-                                      return DropdownMenuItem(
-                                        value: audio,
-                                        child: Text(audio),
-                                      );
-                                    }).toList(),
-                              onChanged: _isLoadingAudio
-                                  ? null
-                                  : (value) {
-                                      setState(() {
-                                        _selectedManualAudio = value!;
-                                      });
-                                    },
-                            ),
-
-                            // ============ TAMPILAN JUMLAH AUDIO ============
-                            const SizedBox(height: 4),
-                            Text(
-                              'Total audio: ${_audioList.length}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey[500],
-                              ),
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            // ============ TOMBOL ============
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: _isAudioPlaying
-                                        ? null
-                                        : _playManualBell,
-                                    icon: const Icon(Icons.notifications_active,
-                                        size: 20),
-                                    label: const Text(
-                                      'Putar Bel',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.orange,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 10),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: _isAudioPlaying
-                                        ? _stopManualBell
-                                        : null,
-                                    icon: Icon(
-                                      _isAudioPlaying
-                                          ? Icons.stop
-                                          : Icons.stop_circle_outlined,
-                                      size: 20,
-                                    ),
-                                    label: Text(
-                                      _isAudioPlaying ? 'Stop' : 'Idle',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: _isAudioPlaying
-                                          ? Colors.red
-                                          : Colors.grey[700],
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 10),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            // ============ STATUS AUDIO MANUAL ============
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: _isAudioPlaying
-                                    ? Colors.green.withOpacity(0.2)
-                                    : Colors.grey.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _isAudioPlaying
-                                        ? Icons.music_note
-                                        : Icons.music_off,
-                                    color: _isAudioPlaying
-                                        ? Colors.green
-                                        : Colors.grey,
-                                    size: 14,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      _isAudioPlaying
-                                          ? '🔊 Memutar: $_selectedManualAudio'
-                                          : '🔇 Bel siap digunakan',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: _isAudioPlaying
-                                            ? Colors.green
-                                            : Colors.grey,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                            );
+                          },
                         ),
+                    // Menu lain hanya jika login
+                    if (isLoggedIn) ...[
+                      _buildNavItem(
+                        icon: Icons.history,
+                        label: 'Log',
+                        isActive: false,
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const LogScreen(),
+                            ),
+                          );
+                        },
                       ),
-                    ),
+
+
+                      if (isAdmin) ...[
+                        _buildNavItem(
+                          icon: Icons.upload_file,
+                          label: 'Upload Sound',
+                          isActive: false,
+                          onTap: () async {
+                            final result = await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const UploadSoundScreen(),
+                              ),
+                            );
+                            if (result == true) {
+                              _loadAudioList();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('🔄 Daftar audio diperbarui!'),
+                                  duration: Duration(seconds: 1),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        _buildNavItem(
+                          icon: Icons.backup,
+                          label: 'Data',
+                          isActive: false,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const ExportImportScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),
             ),
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ============ KOLOM KIRI (1/3) ============
+                Expanded(
+                  flex: 1,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        DigitalClock(time: _currentTime),
+                        const SizedBox(height: 16),
 
-            const SizedBox(width: 20),
+                        // ============ CARD UTAMA ============
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14.0),
+                            child: Column(
+                              children: [
+                                // Hari & Tanggal (selalu tampil)
+                                Text(
+                                  DateFormat('EEEE', 'id_ID')
+                                      .format(_currentTime),
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  DateFormat('d MMMM y', 'id_ID')
+                                      .format(_currentTime),
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                                const Divider(thickness: 1, height: 16),
 
-            // ============ KOLOM KANAN (2/3) ============
-            Expanded(
-              flex: 2,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '📋 Jadwal Hari $_selectedDay',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                                // Filter Hari (selalu tampil)
+                                DropdownButtonFormField<String>(
+                                  decoration: const InputDecoration(
+                                    labelText: 'Filter Hari',
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    isDense: true,
+                                  ),
+                                  value: _selectedDay,
+                                  items: days.map((day) {
+                                    return DropdownMenuItem(
+                                      value: day,
+                                      child: Text(day),
+                                    );
+                                  }).toList(),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _selectedDay = value!;
+                                    });
+                                  },
+                                ),
+
+                                // ============ FITUR HANYA JIKA LOGIN ============
+                                if (isLoggedIn) ...[
+                                  const SizedBox(height: 10),
+                                  // Emergency STOP
+                                  SizedBox(
+                                    width: double.infinity,
+                                    height: 40,
+                                    child: ElevatedButton.icon(
+                                      onPressed: () async {
+                                        await scheduleProvider.emergencyStop();
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                                '🚨 EMERGENCY STOP! Semua audio berhenti'),
+                                            backgroundColor: Colors.red,
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.stop_circle,
+                                          size: 22),
+                                      label: const Text(
+                                        'EMERGENCY STOP',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.red,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 4),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  // Toggle System
+                                  SizedBox(
+                                    width: double.infinity,
+                                    height: 38,
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        scheduleProvider.toggleSystem();
+                                      },
+                                      icon: Icon(
+                                        scheduleProvider.isSystemOn
+                                            ? Icons.power_settings_new
+                                            : Icons.power_off,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        scheduleProvider.isSystemOn
+                                            ? 'Matikan Sistem'
+                                            : 'Nyalakan Sistem',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            scheduleProvider.isSystemOn
+                                                ? Colors.orange
+                                                : Colors.green,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 4),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  // Volume Control
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        _volume > 0.5
+                                            ? Icons.volume_up
+                                            : Icons.volume_down,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Slider(
+                                          value: _volume,
+                                          min: 0,
+                                          max: 1,
+                                          divisions: 10,
+                                          label: '${(_volume * 100).round()}%',
+                                          onChanged: (value) {
+                                            setState(() {
+                                              _volume = value;
+                                            });
+                                            _audioService.setVolume(value);
+                                            _saveVolumeToDb(value);
+                                          },
+                                        ),
+                                      ),
+                                      Text(
+                                        '${(_volume * 100).round()}%',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  // Status Audio
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: _isAudioPlaying
+                                          ? Colors.green.withOpacity(0.15)
+                                          : Colors.grey.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: _isAudioPlaying
+                                            ? Colors.green
+                                            : Colors.grey.shade600,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _isAudioPlaying
+                                              ? Icons.music_note
+                                              : Icons.music_off,
+                                          color: _isAudioPlaying
+                                              ? Colors.green
+                                              : Colors.grey,
+                                          size: 14,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _isAudioPlaying
+                                              ? '🔊 Audio Active'
+                                              : '🔇 Audio Idle',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: _isAudioPlaying
+                                                ? Colors.green
+                                                : Colors.grey,
+                                          ),
+                                        ),
+                                        if (_isAudioPlaying) ...[
+                                          const Spacer(),
+                                          ...List.generate(3, (index) {
+                                            return Container(
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 1),
+                                              width: 3,
+                                              height: 6 + (index * 3),
+                                              decoration: BoxDecoration(
+                                                color: Colors.green,
+                                                borderRadius:
+                                                    BorderRadius.circular(2),
+                                              ),
+                                            );
+                                          }),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          Text(
-                            'Total: ${filteredSchedules.length}',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey,
+                        ),
+
+                        // ============ BEL MANUAL ============
+                        // Versi berbeda berdasarkan status login
+                        const SizedBox(height: 12),
+                        if (isLoggedIn) ...[
+                          // ============ BEL MANUAL LENGKAP (login) ============
+                          Card(
+                            color: Colors.blueGrey[800],
+                            child: Padding(
+                              padding: const EdgeInsets.all(12.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        '🔔 Bel Manual',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Total: ',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+
+                                  // Dropdown Pilih Audio
+                                  DropdownButtonFormField<String>(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Pilih Audio',
+                                      border: OutlineInputBorder(),
+                                      contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      isDense: true,
+                                    ),
+                                    value: _selectedManualAudio,
+                                    items: _isLoadingAudio
+                                        ? const [
+                                            DropdownMenuItem(
+                                              value: 'loading',
+                                              child: Text('Loading...'),
+                                            ),
+                                          ]
+                                        : _audioList.map((audio) {
+                                            return DropdownMenuItem(
+                                              value: audio,
+                                              child: Text(audio),
+                                            );
+                                          }).toList(),
+                                    onChanged: _isLoadingAudio
+                                        ? null
+                                        : (value) {
+                                            setState(() {
+                                              _selectedManualAudio = value!;
+                                            });
+                                          },
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Total audio: ${_audioList.length}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey[500],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+
+                                  // Tombol
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          onPressed: _isAudioPlaying
+                                              ? null
+                                              : _playManualBell,
+                                          icon: const Icon(
+                                              Icons.notifications_active,
+                                              size: 20),
+                                          label: const Text(
+                                            'Putar Bel',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.orange,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 10),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          onPressed: _isAudioPlaying
+                                              ? _stopManualBell
+                                              : null,
+                                          icon: Icon(
+                                            _isAudioPlaying
+                                                ? Icons.stop
+                                                : Icons.stop_circle_outlined,
+                                            size: 20,
+                                          ),
+                                          label: Text(
+                                            _isAudioPlaying ? 'Stop' : 'Idle',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: _isAudioPlaying
+                                                ? Colors.red
+                                                : Colors.grey[700],
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 10),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+
+                                  // Status audio manual
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: _isAudioPlaying
+                                          ? Colors.green.withOpacity(0.2)
+                                          : Colors.grey.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _isAudioPlaying
+                                              ? Icons.music_note
+                                              : Icons.music_off,
+                                          color: _isAudioPlaying
+                                              ? Colors.green
+                                              : Colors.grey,
+                                          size: 14,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            _isAudioPlaying
+                                                ? '🔊 Memutar: $_selectedManualAudio'
+                                                : '🔇 Bel siap digunakan',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: _isAudioPlaying
+                                                  ? Colors.green
+                                                  : Colors.grey,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          // ============ BEL MANUAL SEDERHANA (belum login) ============
+                          Card(
+                            color: Colors.blueGrey[800],
+                            child: Padding(
+                              padding: const EdgeInsets.all(12.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    '🔔 Bel Manual',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  // Hanya tombol play dengan default audio
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          onPressed: _isAudioPlaying
+                                              ? null
+                                              : _playDefaultBell,
+                                          icon: const Icon(
+                                              Icons.notifications_active,
+                                              size: 20),
+                                          label: const Text(
+                                            'Putar Bel',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.orange,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 10),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          onPressed: _isAudioPlaying
+                                              ? _stopManualBell
+                                              : null,
+                                          icon: Icon(
+                                            _isAudioPlaying
+                                                ? Icons.stop
+                                                : Icons.stop_circle_outlined,
+                                            size: 20,
+                                          ),
+                                          label: Text(
+                                            _isAudioPlaying ? 'Stop' : 'Idle',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: _isAudioPlaying
+                                                ? Colors.red
+                                                : Colors.grey[700],
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 10),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: _isAudioPlaying
+                                          ? Colors.green.withOpacity(0.2)
+                                          : Colors.grey.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _isAudioPlaying
+                                              ? Icons.music_note
+                                              : Icons.music_off,
+                                          color: _isAudioPlaying
+                                              ? Colors.green
+                                              : Colors.grey,
+                                          size: 14,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            _isAudioPlaying
+                                                ? '🔊 Memutar default...'
+                                                : '🔇 Bel siap digunakan',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: _isAudioPlaying
+                                                  ? Colors.green
+                                                  : Colors.grey,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 20),
+
+                // ============ KOLOM KANAN (2/3) ============
+                Expanded(
+                  flex: 2,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '📋 Jadwal Hari $_selectedDay',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'Total: ${filteredSchedules.length}',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: ScheduleTable(
+                              schedules: filteredSchedules,
+                              currentDay: _selectedDay,
+                              // Edit/Delete hanya jika login
+                              onEdit: isLoggedIn
+                                  ? (schedule) {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              AddEditScheduleScreen(
+                                            schedule: schedule,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                              onDelete: isLoggedIn
+                                  ? (schedule) {
+                                      _confirmDelete(context, schedule);
+                                    }
+                                  : null,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: ScheduleTable(
-                          schedules: filteredSchedules,
-                          currentDay: _selectedDay,
-                          onEdit: (schedule) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AddEditScheduleScreen(
-                                  schedule: schedule,
-                                ),
-                              ),
-                            );
-                          },
-                          onDelete: (schedule) {
-                            _confirmDelete(context, schedule);
-                          },
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

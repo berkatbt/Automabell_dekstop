@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:desktop_drop/desktop_drop.dart';  // <-- Tambahkan!
 
 class UploadSoundScreen extends StatefulWidget {
   const UploadSoundScreen({super.key});
@@ -18,6 +19,9 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
   String? _selectedFileName;
   bool _isUploading = false;
   String _uploadStatus = '';
+
+  // Drag & Drop
+  bool _isDragging = false;
 
   // Daftar audio yang tersedia
   List<String> _audioFiles = [];
@@ -37,13 +41,9 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
 
   // ============ LOAD DAFTAR AUDIO ============
   Future<void> _loadAudioFiles() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+    setState(() => _isLoading = true);
     List<String> files = [];
 
-    // 1. Baca dari AppData
     try {
       final dir = await getApplicationSupportDirectory();
       final audioFolder = Directory('${dir.path}/audio');
@@ -63,7 +63,6 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
       print('Error loading AppData audio: $e');
     }
 
-    // 2. Baca dari Assets (fallback)
     if (files.isEmpty) {
       files.addAll([
         'audio-default.mp3',
@@ -76,7 +75,6 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
       ]);
     }
 
-    // 3. Hapus duplikat & urutkan
     files = files.toSet().toList();
     files.sort();
 
@@ -100,14 +98,42 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
           _selectedFileName = result.files.single.name;
           _uploadStatus = '';
         });
-
         await _previewAudio();
       }
     } catch (e) {
-      setState(() {
-        _uploadStatus = '❌ Gagal pilih file: $e';
-      });
+      setState(() => _uploadStatus = '❌ Gagal pilih file: $e');
     }
+  }
+
+  // ============ HANDLE DROP ============
+  Future<void> _onDrop(DropDoneDetails details) async {
+    final files = details.files;
+    if (files.isEmpty) return;
+
+    final file = files.first;
+    final filePath = file.path;
+    final fileName = file.name;
+
+    if (!_isAudioFile(filePath)) {
+      setState(() => _uploadStatus = '⚠️ File bukan audio yang didukung!');
+      return;
+    }
+
+    setState(() {
+      _selectedFilePath = filePath;
+      _selectedFileName = fileName;
+      _uploadStatus = '📂 File di-drop: $fileName';
+    });
+
+    await _previewAudio();
+  }
+
+  bool _isAudioFile(String path) {
+    return path.endsWith('.mp3') ||
+        path.endsWith('.wav') ||
+        path.endsWith('.aac') ||
+        path.endsWith('.m4a') ||
+        path.endsWith('.flac');
   }
 
   // ============ PREVIEW ============
@@ -117,21 +143,15 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
     try {
       if (_isPlaying) {
         await _audioPlayer.stop();
-        setState(() {
-          _isPlaying = false;
-        });
+        setState(() => _isPlaying = false);
         return;
       }
 
       await _audioPlayer.play(DeviceFileSource(_selectedFilePath!));
-      setState(() {
-        _isPlaying = true;
-      });
+      setState(() => _isPlaying = true);
 
       _audioPlayer.onPlayerComplete.listen((event) {
-        setState(() {
-          _isPlaying = false;
-        });
+        setState(() => _isPlaying = false);
       });
     } catch (e) {
       String errorMsg = '❌ Gagal preview: Format audio tidak didukung!';
@@ -148,28 +168,21 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
   // ============ UPLOAD ============
   Future<void> _uploadAudio() async {
     if (_selectedFilePath == null) {
-      setState(() {
-        _uploadStatus = '⚠️ Pilih file audio terlebih dahulu!';
-      });
-
-      
+      setState(() => _uploadStatus = '⚠️ Pilih file audio terlebih dahulu!');
       return;
     }
-    
+
     setState(() {
       _isUploading = true;
       _uploadStatus = '📤 Mengupload...';
     });
-    
-    
-     
+
     try {
       File sourceFile = File(_selectedFilePath!);
       if (!await sourceFile.exists()) {
         throw Exception('File tidak ditemukan');
       }
 
-      // Simpan ke AppData/audio
       final dir = await getApplicationSupportDirectory();
       String audioFolderPath = '${dir.path}/audio';
       final audioDir = Directory(audioFolderPath);
@@ -180,7 +193,6 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
       String destinationPath = '$audioFolderPath/$_selectedFileName';
       File destinationFile = File(destinationPath);
 
-      // Cegah duplikat
       int counter = 1;
       while (await destinationFile.exists()) {
         String name = _selectedFileName!.split('.').first;
@@ -200,18 +212,12 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
         _selectedFileName = null;
       });
 
-      // Refresh daftar audio
       await _loadAudioFiles();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('✅ File berhasil diupload!'),
-          backgroundColor: Colors.green,
-        ),
+        const SnackBar(content: Text('✅ File berhasil diupload!'), backgroundColor: Colors.green),
       );
-
-      Navigator.pop(context); // Kembali ke halaman sebelumnya setelah upload 
-
+      Navigator.pop(context, true);
     } catch (e) {
       setState(() {
         _isUploading = false;
@@ -220,34 +226,24 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
     }
   }
 
-  // ============ PLAY AUDIO DARI DAFTAR ============
+  // ============ PLAY AUDIO ============
   Future<void> _playAudio(String fileName) async {
     try {
       if (_isPlaying) {
         await _audioPlayer.stop();
-        setState(() {
-          _isPlaying = false;
-        });
+        setState(() => _isPlaying = false);
         return;
       }
 
-      // Gunakan AudioService atau langsung play
       await _audioPlayer.play(DeviceFileSource(
           '${(await getApplicationSupportDirectory()).path}/audio/$fileName'));
-      setState(() {
-        _isPlaying = true;
-      });
+      setState(() => _isPlaying = true);
       _audioPlayer.onPlayerComplete.listen((event) {
-        setState(() {
-          _isPlaying = false;
-        });
+        setState(() => _isPlaying = false);
       });
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('❌ Gagal memutar: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('❌ Gagal memutar: $e'), backgroundColor: Colors.red),
       );
     }
   }
@@ -275,21 +271,14 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                 }
                 await _loadAudioFiles();
                 Navigator.pop(context);
-                Navigator.pop(context, true); 
+                Navigator.pop(context, true);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('🗑️ File berhasil dihapus!'),
-                    backgroundColor: Colors.orange,
-                  ),
-                
+                  const SnackBar(content: Text('🗑️ File berhasil dihapus!'), backgroundColor: Colors.orange),
                 );
               } catch (e) {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('❌ Gagal hapus: $e'),
-                    backgroundColor: Colors.red,
-                  ),
+                  SnackBar(content: Text('❌ Gagal hapus: $e'), backgroundColor: Colors.red),
                 );
               }
             },
@@ -308,11 +297,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
       appBar: AppBar(
         title: const Text('📤 Upload Sound'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadAudioFiles,
-            tooltip: 'Refresh daftar audio',
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadAudioFiles),
         ],
       ),
       body: Padding(
@@ -331,30 +316,60 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                       children: [
                         Icon(Icons.info, color: Colors.blue),
                         SizedBox(width: 8),
-                        Text(
-                          'Upload Audio',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        Text('Upload Audio', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       ],
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Pilih file audio (.mp3, .wav, .aac) dari komputer Anda. '
-                      'File akan tersimpan di folder aplikasi dan bisa langsung dipakai.',
+                      '📂 Drag & drop file audio ke area di bawah, atau klik tombol "Pilih File".\n'
+                      '⚠️ Format yang didukung: MP3, WAV, OGG, FLAC (MP3 disarankan)',
                       style: TextStyle(color: Colors.grey[400]),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '⚠️ Format yang didukung: MP3, WAV, OGG, FLAC (MP3 disarankan)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.orange[300],
-                      ),
-                    ),
                   ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // ============ DROP AREA ============
+            DropTarget(
+              onDragEntered: (details) => setState(() => _isDragging = true),
+              onDragExited: (details) => setState(() => _isDragging = false),
+              onDragDone: _onDrop,
+              child: Container(
+                width: double.infinity,
+                height: 120,
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: _isDragging ? Colors.blue : Colors.grey.shade600,
+                    width: _isDragging ? 3 : 2,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  color: _isDragging ? Colors.blue.withOpacity(0.1) : Colors.transparent,
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _isDragging ? Icons.file_download : Icons.cloud_upload,
+                        size: 40,
+                        color: _isDragging ? Colors.blue : Colors.grey,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _isDragging
+                            ? 'Lepaskan file di sini'
+                            : '📂 Drag & drop audio di sini\natau klik tombol di bawah',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _isDragging ? Colors.blue : Colors.grey,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -367,13 +382,8 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
               child: ElevatedButton.icon(
                 onPressed: _isUploading ? null : _pickAudioFile,
                 icon: const Icon(Icons.folder_open),
-                label: const Text(
-                  'Pilih File Audio',
-                  style: TextStyle(fontSize: 16),
-                ),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
+                label: const Text('Pilih File Audio', style: TextStyle(fontSize: 16)),
+                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
               ),
             ),
 
@@ -393,20 +403,8 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'File terpilih:',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey[400],
-                              ),
-                            ),
-                            Text(
-                              _selectedFileName!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            Text('File terpilih:', style: TextStyle(fontSize: 11, color: Colors.grey[400])),
+                            Text(_selectedFileName!, style: const TextStyle(fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ),
@@ -418,9 +416,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                             _uploadStatus = '';
                           });
                           _audioPlayer.stop();
-                          setState(() {
-                            _isPlaying = false;
-                          });
+                          setState(() => _isPlaying = false);
                         },
                         icon: const Icon(Icons.close, color: Colors.red),
                       ),
@@ -438,12 +434,8 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: _previewAudio,
-                      icon: Icon(
-                        _isPlaying ? Icons.stop : Icons.play_arrow,
-                      ),
-                      label: Text(
-                        _isPlaying ? 'Stop Preview' : 'Preview',
-                      ),
+                      icon: Icon(_isPlaying ? Icons.stop : Icons.play_arrow),
+                      label: Text(_isPlaying ? 'Stop Preview' : 'Preview'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _isPlaying ? Colors.red : Colors.blue,
                         foregroundColor: Colors.white,
@@ -456,18 +448,9 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                     child: ElevatedButton.icon(
                       onPressed: _isUploading ? null : _uploadAudio,
                       icon: _isUploading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.upload),
-                      label: Text(
-                        _isUploading ? 'Uploading...' : 'Upload',
-                      ),
+                      label: Text(_isUploading ? 'Uploading...' : 'Upload'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.green,
                         foregroundColor: Colors.white,
@@ -505,18 +488,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                                 : Colors.orange,
                       ),
                       const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _uploadStatus,
-                          style: TextStyle(
-                            color: _uploadStatus.contains('✅')
-                                ? Colors.green
-                                : _uploadStatus.contains('❌')
-                                    ? Colors.red
-                                    : Colors.orange,
-                          ),
-                        ),
-                      ),
+                      Expanded(child: Text(_uploadStatus)),
                     ],
                   ),
                 ),
@@ -525,25 +497,14 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
             const SizedBox(height: 16),
 
             // ============ DAFTAR AUDIO ============
-            const Text(
-              '📋 Daftar Audio Tersedia',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            const Text('📋 Daftar Audio Tersedia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
 
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _audioFiles.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Belum ada file audio',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        )
+                      ? const Center(child: Text('Belum ada file audio', style: TextStyle(color: Colors.grey)))
                       : ListView.builder(
                           itemCount: _audioFiles.length,
                           itemBuilder: (context, index) {
@@ -551,27 +512,18 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                             return Card(
                               margin: const EdgeInsets.symmetric(vertical: 4),
                               child: ListTile(
-                                leading: const Icon(Icons.audiotrack,
-                                    color: Colors.orange),
-                                title: Text(
-                                  fileName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                leading: const Icon(Icons.audiotrack, color: Colors.orange),
+                                title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     IconButton(
-                                      icon: const Icon(Icons.play_arrow,
-                                          color: Colors.green),
+                                      icon: const Icon(Icons.play_arrow, color: Colors.green),
                                       onPressed: () => _playAudio(fileName),
-                                      tooltip: 'Play',
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.delete,
-                                          color: Colors.red),
+                                      icon: const Icon(Icons.delete, color: Colors.red),
                                       onPressed: () => _deleteAudio(fileName),
-                                      tooltip: 'Hapus',
                                     ),
                                   ],
                                 ),
