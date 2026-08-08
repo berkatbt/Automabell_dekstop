@@ -323,7 +323,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                     Text(
                       '📂 Drag & drop file audio ke area di bawah, atau klik tombol "Pilih File".\n'
                       '⚠️ Format yang didukung: MP3, WAV, OGG, FLAC (MP3 disarankan)',
-                      style: TextStyle(color: Colors.grey[400]),
+                      style: TextStyle(color: Colors.grey[600]),
                     ),
                   ],
                 ),
@@ -392,7 +392,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
             // ============ INFO FILE TERPILIH ============
             if (_selectedFileName != null)
               Card(
-                color: Colors.blueGrey[800],
+                color: Colors.grey[50],
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Row(
@@ -403,7 +403,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('File terpilih:', style: TextStyle(fontSize: 11, color: Colors.grey[400])),
+                            Text('File terpilih:', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
                             Text(_selectedFileName!, style: const TextStyle(fontWeight: FontWeight.bold)),
                           ],
                         ),

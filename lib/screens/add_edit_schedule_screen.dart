@@ -123,7 +123,7 @@ Widget build(BuildContext context) {
             
             // ============ PILIH JAM ============
             Card(
-              color: Colors.grey[850],
+              color: Colors.grey[50],
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -231,7 +231,7 @@ Widget build(BuildContext context) {
                       '💡 Format: HH:MM (24 jam)',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[500],
+                        color: Colors.grey[600],
                       ),
                     ),
                   ],
@@ -263,7 +263,7 @@ Widget build(BuildContext context) {
             
             // ============ AUDIO FILE (DENGAN PREVIEW) ============
             Card(
-              color: Colors.grey[850],
+              color: Colors.grey[50],
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(

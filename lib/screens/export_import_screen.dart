@@ -83,7 +83,7 @@ class _ExportImportScreenState extends State<ExportImportScreen> {
                     Text(
                       'Export: Simpan semua jadwal ke file JSON.\n'
                       'Import: Muat jadwal dari file JSON backup.',
-                      style: TextStyle(color: Colors.grey[400]),
+                      style: TextStyle(color: Colors.grey[600]),
                     ),
                   ],
                 ),

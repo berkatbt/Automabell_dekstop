@@ -146,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: _saveSettings,
               child: const Text(
                 'Simpan',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
             TextButton(
@@ -168,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // ============================================================
             if (!isLoggedIn) ...[
               Card(
-                color: Colors.blueGrey[800],
+                color: Colors.grey[50],
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Column(
