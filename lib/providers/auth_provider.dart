@@ -36,14 +36,16 @@ Future<void> _loadSession() async {
     }
   }
 
-  Future<bool> login(String username, String password) async {
-    final userData = await _db.getUser(username, password);
+  Future<bool> login(String usernameOrEmail, String password, {bool remember = true}) async {
+    final userData = await _db.getUser(usernameOrEmail, password);
     if (userData != null) {
       _currentUser = UserModel.fromMap(userData);
       _isLoggedIn = true;
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('username', username);
+      if (remember) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('username', _currentUser!.username);
+      }
 
       notifyListeners();
       return true;

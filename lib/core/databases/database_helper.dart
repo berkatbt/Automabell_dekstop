@@ -30,7 +30,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -45,13 +45,15 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
-        role TEXT DEFAULT 'user'
+        role TEXT DEFAULT 'user',
+        email TEXT
         )
       ''');
     await db.insert('users', {
       'username' : 'admin',
       'password' : 'admin123',
-      'role' : 'admin'
+      'role' : 'admin',
+      'email' : 'admin@sekolah.edu'
     });  
 
     // Tabel schedules
@@ -127,6 +129,31 @@ class DatabaseHelper {
         'password': 'admin123',
         'role': 'admin',
       });
+    }
+  }
+
+  if (oldVersion < 3) {
+    // Tambahkan kolom email untuk login "Email Institusi"
+    try {
+      final columns = await db.rawQuery('PRAGMA table_info(users)');
+      final hasEmail = columns.any((c) => c['name'] == 'email');
+      if (!hasEmail) {
+        await db.execute('ALTER TABLE users ADD COLUMN email TEXT');
+      }
+    } catch (e) {
+      print('⚠️ Gagal menambah kolom email: $e');
+    }
+
+    // Isi email default untuk user admin
+    try {
+      await db.update(
+        'users',
+        {'email': 'admin@sekolah.edu'},
+        where: 'username = ?',
+        whereArgs: ['admin'],
+      );
+    } catch (e) {
+      print('⚠️ Gagal mengisi email admin: $e');
     }
   }
 }
@@ -359,12 +386,12 @@ class DatabaseHelper {
   // }
   // ============ USER METHODS ============
 
-Future<Map<String, dynamic>?> getUser(String username, String password) async {
+Future<Map<String, dynamic>?> getUser(String usernameOrEmail, String password) async {
   final db = await database;
   final List<Map<String, dynamic>> maps = await db.query(
     'users',
-    where: 'username = ? AND password = ?',
-    whereArgs: [username, password],
+    where: '(username = ? OR email = ?) AND password = ?',
+    whereArgs: [usernameOrEmail, usernameOrEmail, password],
   );
   if (maps.isNotEmpty) {
     return maps.first;

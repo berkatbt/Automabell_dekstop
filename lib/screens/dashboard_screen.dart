@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
 
 import '../providers/schedule_provider.dart';
 import '../providers/auth_provider.dart';
+import '../core/utils/audio_files.dart';
+import 'admin_login_screen.dart';
+import 'public_screen.dart';
 import 'export_import_screen.dart';
 import '../widgets/digital_clock.dart';
 import '../widgets/schedule_table.dart';
@@ -107,54 +107,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============ AMBIL DAFTAR AUDIO ============
-  Future<List<String>> _getAudioList() async {
-    List<String> audioFiles = [];
-
-    // 1. BACA DARI AppData
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final audioFolder = Directory('${dir.path}/audio');
-      if (await audioFolder.exists()) {
-        final files = audioFolder
-            .listSync()
-            .where((file) =>
-                file is File &&
-                (file.path.endsWith('.mp3') ||
-                    file.path.endsWith('.wav') ||
-                    file.path.endsWith('.aac')))
-            .map((file) => file.path.split('\\').last)
-            .toList();
-        audioFiles.addAll(files);
-      }
-    } catch (e) {
-      print('Error loading AppData audio: $e');
-    }
-
-    // 2. BACA DARI ASSETS (fallback)
-    try {
-      final manifest = await rootBundle.loadString('AssetManifest.json');
-      final Map<String, dynamic> assetsMap = Map<String, dynamic>.from(
-        Uri.parse('data:application/json,$manifest').queryParameters,
-      );
-      final assetFiles = assetsMap.keys
-          .where((key) =>
-              key.startsWith('assets/audio/') &&
-              (key.endsWith('.mp3') ||
-                  key.endsWith('.wav') ||
-                  key.endsWith('.aac')))
-          .map((key) => key.replaceFirst('assets/audio/', ''))
-          .toList();
-      audioFiles.addAll(assetFiles);
-    } catch (e) {
-      // Gagal baca assets, biarkan kosong (tidak pakai fallback hardcode)
-    }
-
-    // 3. HAPUS DUPLIKAT & URUTKAN
-    audioFiles = audioFiles.toSet().toList();
-    audioFiles.sort();
-
-    return audioFiles;
-  }
+  Future<List<String>> _getAudioList() => getAudioFileList();
 
   // ============ LOAD AUDIO LIST ============
   Future<void> _loadAudioList() async {
@@ -217,7 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _needLogin() {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('🔐 Login dulu melalui menu Pengaturan untuk fitur ini')),
+      const SnackBar(content: Text('🔐 Login dulu sebagai Admin untuk fitur ini')),
     );
   }
 
@@ -374,6 +327,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('🔓 Logout berhasil')),
+      );
+      // Kembali ke halaman public
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const PublicScreen()),
+        (route) => false,
       );
     }
   }
@@ -667,7 +626,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 )
               else
                 TextButton.icon(
-                  onPressed: () => _push(const SettingsScreen()),
+                  onPressed: () => _push(const AdminLoginScreen()),
                   icon: const Icon(Icons.login, size: 18),
                   label: const Text('Masuk', style: TextStyle(fontWeight: FontWeight.w700)),
                   style: TextButton.styleFrom(
@@ -1063,7 +1022,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ElevatedButton(
                   onPressed: () => _push(const AddEditScheduleScreen()),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Palette.teal,
+                    backgroundColor: Palette.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1168,7 +1127,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Palette.teal,
+                  backgroundColor: Palette.primary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -1182,7 +1141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Icon(
                 playing ? Icons.graphic_eq : Icons.music_off,
                 size: 16,
-                color: playing ? Palette.teal : Colors.grey.shade600,
+                color: playing ? Palette.primary : Colors.grey.shade600,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1191,7 +1150,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: playing ? FontWeight.w600 : FontWeight.w400,
-                    color: playing ? Palette.teal : Colors.grey.shade700,
+                    color: playing ? Palette.primary : Colors.grey.shade700,
                   ),
                 ),
               ),
@@ -1666,7 +1625,7 @@ class _ManualTriggerDialogState extends State<_ManualTriggerDialog> {
                     icon: const Icon(Icons.play_arrow, size: 20),
                     label: const Text('Putar', style: TextStyle(fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Palette.teal,
+                      backgroundColor: Palette.primary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),

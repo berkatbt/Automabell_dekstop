@@ -123,6 +123,55 @@ class AudioService {
     }
   }
 
+  // ============ DURASI FILE ============
+  /// Durasi file audio dari AppData lalu assets (fallback default).
+  /// Mengembalikan null jika tidak dapat ditentukan.
+  Future<Duration?> getDuration(String fileName) async {
+    try {
+      // 1. COBA DARI AppData
+      String? localPath = await _getLocalAudioPath(fileName);
+      if (localPath != null) {
+        final d = await _readDuration(DeviceFileSource(localPath));
+        if (d != null && d > Duration.zero) return d;
+      }
+      // 2. COBA DARI ASSETS
+      try {
+        final d = await _readDuration(AssetSource('audio/$fileName'));
+        if (d != null && d > Duration.zero) return d;
+      } catch (e) {
+        if (kDebugMode) print('Asset duration error: $e');
+      }
+      // 3. FALLBACK KE DEFAULT
+      for (var fallback in ['audio-default.mp3', 'default_bell.mp3', 'default.mp3', 'bel_1.mp3']) {
+        try {
+          final d = await _readDuration(AssetSource('audio/$fallback'));
+          if (d != null && d > Duration.zero) return d;
+        } catch (e) {
+          // Lanjut ke fallback berikutnya
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) print('Error getting duration: $e');
+    }
+    return null;
+  }
+
+  /// Durasi file audio lokal (hasil file picker).
+  Future<Duration?> getFileDuration(String filePath) async {
+    try {
+      final d = await _readDuration(DeviceFileSource(filePath));
+      return (d != null && d > Duration.zero) ? d : null;
+    } catch (e) {
+      if (kDebugMode) print('Error getting file duration: $e');
+      return null;
+    }
+  }
+
+  Future<Duration?> _readDuration(Source source) async {
+    await _player.setSource(source);
+    return _player.getDuration();
+  }
+
   // ============ STOP ============
   Future<void> stop() async {
     await _stopPlayerSafely();

@@ -4,6 +4,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:desktop_drop/desktop_drop.dart';  // <-- Tambahkan!
+import '../core/theme.dart';
+
+/// Aksen merah konsisten dengan dashboard (maroon brand automaBELL).
+const Color _accent = Palette.primary; // 0xFF8E1616
+const Color _accentDark = Palette.primaryDark; // 0xFF6E0F0F
 
 class UploadSoundScreen extends StatefulWidget {
   const UploadSoundScreen({super.key});
@@ -214,8 +219,10 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
 
       await _loadAudioFiles();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ File berhasil diupload!'), backgroundColor: Colors.green),
+      ScaffoldMessenger.of(context).showSnackBar(                      SnackBar(
+                        content: const Text('✅ File berhasil diupload!'),
+                        backgroundColor: _accent,
+                      ),
       );
       Navigator.pop(context, true);
     } catch (e) {
@@ -314,7 +321,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.info, color: Colors.blue),
+                        Icon(Icons.info, color: _accent),
                         SizedBox(width: 8),
                         Text('Upload Audio', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       ],
@@ -342,11 +349,11 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                 height: 120,
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: _isDragging ? Colors.blue : Colors.grey.shade600,
+                    color: _isDragging ? _accent : Colors.grey.shade600,
                     width: _isDragging ? 3 : 2,
                   ),
                   borderRadius: BorderRadius.circular(12),
-                  color: _isDragging ? Colors.blue.withOpacity(0.1) : Colors.transparent,
+                  color: _isDragging ? _accent.withValues(alpha: 0.1) : Colors.transparent,
                 ),
                 child: Center(
                   child: Column(
@@ -355,7 +362,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                       Icon(
                         _isDragging ? Icons.file_download : Icons.cloud_upload,
                         size: 40,
-                        color: _isDragging ? Colors.blue : Colors.grey,
+                        color: _isDragging ? _accent : Colors.grey,
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -364,7 +371,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                             : '📂 Drag & drop audio di sini\natau klik tombol di bawah',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: _isDragging ? Colors.blue : Colors.grey,
+                          color: _isDragging ? _accent : Colors.grey,
                           fontSize: 14,
                         ),
                       ),
@@ -397,7 +404,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                   padding: const EdgeInsets.all(12.0),
                   child: Row(
                     children: [
-                      const Icon(Icons.audiotrack, color: Colors.orange),
+                      Icon(Icons.audiotrack, color: _accent),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -437,7 +444,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                       icon: Icon(_isPlaying ? Icons.stop : Icons.play_arrow),
                       label: Text(_isPlaying ? 'Stop Preview' : 'Preview'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _isPlaying ? Colors.red : Colors.blue,
+                        backgroundColor: _isPlaying ? _accentDark : _accent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -452,7 +459,7 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                           : const Icon(Icons.upload),
                       label: Text(_isUploading ? 'Uploading...' : 'Upload'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
+                        backgroundColor: _accent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -467,10 +474,10 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
             if (_uploadStatus.isNotEmpty)
               Card(
                 color: _uploadStatus.contains('✅')
-                    ? Colors.green.withOpacity(0.2)
+                    ? Colors.green.withValues(alpha: 0.2)
                     : _uploadStatus.contains('❌')
-                        ? Colors.red.withOpacity(0.2)
-                        : Colors.orange.withOpacity(0.2),
+                        ? Colors.red.withValues(alpha: 0.2)
+                        : Colors.orange.withValues(alpha: 0.2),
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Row(
@@ -512,13 +519,13 @@ class _UploadSoundScreenState extends State<UploadSoundScreen> {
                             return Card(
                               margin: const EdgeInsets.symmetric(vertical: 4),
                               child: ListTile(
-                                leading: const Icon(Icons.audiotrack, color: Colors.orange),
+                                leading: Icon(Icons.audiotrack, color: _accent),
                                 title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     IconButton(
-                                      icon: const Icon(Icons.play_arrow, color: Colors.green),
+                                      icon: Icon(Icons.play_arrow, color: _accent),
                                       onPressed: () => _playAudio(fileName),
                                     ),
                                     IconButton(

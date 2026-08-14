@@ -62,4 +62,30 @@ abstract final class Palette {
   /// Badge COMPLETED
   static const badgeDoneBg = Color(0xFFE3F2FD);
   static const badgeDoneFg = Color(0xFF1565C0);
+
+  // ============================================================
+  // WARNA HALAMAN PUBLIC (mengikuti mockup tampilan public)
+  // ============================================================
+
+  /// Merah tombol "Login Admin" / aksen utama halaman public
+  static const publicRed = Color(0xFFC51E2B);
+
+  /// Merah gelap (jam digital, teks aksen)
+  static const publicDarkRed = Color(0xFFA51D24);
+
+  /// Navy gelap (heading hero & kartu Integritas Sistem)
+  static const publicNavy = Color(0xFF162232);
+
+  /// Latar halaman public
+  static const publicBg = Color(0xFFF8F9FA);
+
+  /// Baris jadwal "Sedang Berlangsung"
+  static const publicActiveBg = Color(0xFFFCE8E6);
+
+  /// Badge biru lembut (Selesai / Mendatang)
+  static const publicBlueSoft = Color(0xFFE8F1FB);
+  static const publicBlueFg = Color(0xFF1E5A9E);
+
+  /// Kartu "Pengumuman Darurat"
+  static const publicCardBlue = Color(0xFFE0EDFE);
 }

@@ -8,7 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'providers/schedule_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/auth_provider.dart';
-import 'screens/dashboard_screen.dart';
+import 'screens/public_screen.dart';
 import 'core/theme.dart';
 
 void main() async {
@@ -110,8 +110,8 @@ class MyApp extends StatelessWidget {
             behavior: SnackBarBehavior.floating,
           ),
         ),
-        // ============ LANGSUNG KE DASHBOARD ============
-        home: const DashboardScreen(),
+        // ============ HALAMAN PUBLIC (halaman pertama) ============
+        home: const PublicScreen(),
         debugShowCheckedModeBanner: false,
       ),
     );

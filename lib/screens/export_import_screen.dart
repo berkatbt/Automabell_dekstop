@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/schedule_provider.dart';
+import '../core/theme.dart';
+
+/// Aksen merah konsisten dengan dashboard (maroon brand automaBELL).
+const Color _accent = Palette.primary; // 0xFF8E1616
 
 class ExportImportScreen extends StatefulWidget {
   const ExportImportScreen({super.key});
@@ -103,7 +107,7 @@ class _ExportImportScreenState extends State<ExportImportScreen> {
                   style: TextStyle(fontSize: 16),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
+                  backgroundColor: _accent,
                   foregroundColor: Colors.white,
                 ),
               ),
@@ -122,7 +126,7 @@ class _ExportImportScreenState extends State<ExportImportScreen> {
                   style: TextStyle(fontSize: 16),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
+                  backgroundColor: _accent,
                   foregroundColor: Colors.white,
                 ),
               ),
@@ -136,10 +140,10 @@ class _ExportImportScreenState extends State<ExportImportScreen> {
             if (_message.isNotEmpty)
               Card(
                 color: _message.contains('✅')
-                    ? Colors.green.withOpacity(0.2)
+                    ? Colors.green.withValues(alpha: 0.2)
                     : _message.contains('❌')
-                        ? Colors.red.withOpacity(0.2)
-                        : Colors.orange.withOpacity(0.2),
+                        ? Colors.red.withValues(alpha: 0.2)
+                        : Colors.orange.withValues(alpha: 0.2),
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Text(
